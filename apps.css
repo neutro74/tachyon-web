@@ -498,7 +498,9 @@ textarea.field { height: auto; padding: 10px 13px; resize: vertical; font: inher
 .p-page { display: grid; grid-template-columns: minmax(280px, 360px) minmax(300px, 500px); gap: 24px; justify-content: center; align-items: start; padding: 24px 16px 60px; }
 @media (max-width: 760px) { .p-page { grid-template-columns: 1fr; } }
 .p-card { position: sticky; top: 0; border-radius: 24px; overflow: hidden; background: var(--surface); box-shadow: 0 40px 90px -50px rgb(0 0 0 / 0.9); animation: pop-in 520ms var(--spring) both; }
-.p-banner { height: 116px; transition: background 500ms var(--ease); }
+.p-banner { height: 130px; cursor: pointer; transition: filter var(--fast); }
+.p-banner:hover { filter: brightness(1.08); }
+.p-hint { font-size: 12px; color: var(--muted); }
 .p-head { display: grid; justify-items: start; gap: 10px; padding: 0 20px; margin-top: -52px; }
 .p-avatar { position: relative; border-radius: 50%; padding: 4px; background: var(--surface); flex: none; }
 .p-avatar .avatar { transition: transform var(--slow) var(--spring); }
@@ -518,3 +520,4 @@ textarea.field { height: auto; padding: 10px 13px; resize: vertical; font: inher
 .p-banners button { width: 46px; height: 28px; border-radius: 9px; outline: 2px solid transparent; outline-offset: 2px; transition: transform var(--fast) var(--spring), outline-color var(--fast); }
 .p-banners button:hover { transform: scale(1.08); }
 .p-banners button.on { outline-color: var(--ink); }
+.p-status[hidden] { display: none; }

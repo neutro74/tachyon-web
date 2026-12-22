@@ -4,7 +4,7 @@ import { DevTools } from './devtools.js';
 import { Cloak, CLOAK_DEFAULTS, PRESETS } from './cloak.js';
 import { Api } from './api.js';
 import { APPS, appById, appIcon, parseAppUrl } from './apps/index.js';
-import { avatar, errorBox, spinner } from './apps/common.js';
+import { avatar, errorBox, setMediaBase, spinner } from './apps/common.js';
 
 // Settings
 
@@ -65,6 +65,7 @@ const save = () => {
   if (api.signedIn) api.save('settings', Object.fromEntries(SYNCED.map((k) => [k, settings[k]])));
 };
 const api = new Api(settings.server);
+setMediaBase(settings.server);
 async function pullSettings() {
   const v = await api.load('settings');
   if (!v) return save();

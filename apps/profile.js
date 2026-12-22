@@ -1,11 +1,11 @@
 // Profile: sign in or create an account, then edit how you look to others and manage the account.
 
 import { el, icon, ICONS, dialog } from '../ui.js';
-import { avatar, empty, imageFile, swap } from './common.js';
+import { avatar, empty, isImage, media, pickImage, swap } from './common.js';
 
 const ACCENTS = ['#7aa2ff', '#3ddc97', '#ffb21f', '#ff5d8f', '#b48cff', '#4fd8ff', '#ff6b6b', '#f2f0ea'];
 const BANNERS = ['#5b4bb7', '#1f7a9c', '#b0466a', '#2f8a5e', '#b8862a', '#3a3a4a'];
-const bannerColor = (banner) => (banner || '').split(',')[0] || '#2d2c3a';
+const bannerStyle = (banner) => (isImage(banner) ? `center / cover no-repeat url("${media(banner)}")` : (banner || '').split(',')[0] || '#2d2c3a');
 
 export function mount(view, ctx) {
   const { api, toast } = ctx;
@@ -76,22 +76,37 @@ export function mount(view, ctx) {
   function profilePage() {
     const me = api.me;
     const draft = { name: me.name, pronouns: me.pronouns || '', status: me.status || '', bio: me.bio || '', accent: me.accent || '', banner: me.banner || '', avatar: me.avatar || '' };
-    const banner = el('div', { class: 'p-banner', style: `background:${bannerColor(draft.banner)}` });
+    const banner = el('div', { class: 'p-banner' });
     const face = el('button', { class: 'p-avatar', title: 'Change picture' }, avatar({ ...me, ...draft }, 104), el('span', { class: 'p-avatar-edit' }, icon(ICONS.edit)));
-    const picker = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif', hidden: true });
-    face.onclick = () => picker.click();
-    picker.onchange = async () => {
-      const f = picker.files?.[0];
-      if (!f) return;
-      draft.avatar = await imageFile(f, 256);
-      paint();
+    const upload = (k, opts) => {
+      const input = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif', hidden: true });
+      input.onchange = async () => {
+        const f = input.files?.[0];
+        input.value = '';
+        if (!f) return;
+        try {
+          draft[k] = await pickImage(f, opts);
+          paint();
+          toast('Looks good. Save to keep it.');
+        } catch (e) {
+          toast(e.message);
+        }
+      };
+      return input;
     };
+    const avatarFile = upload('avatar', { maxW: 512, maxH: 512, limit: 2_000_000 });
+    const bannerFile = upload('banner', { maxW: 1800, maxH: 600, limit: 4_000_000 });
+    face.onclick = () => avatarFile.click();
+    banner.onclick = () => bannerFile.click();
+    banner.title = 'Change banner';
     const name = el('h2', { class: 'p-name' });
     const handle = el('div', { class: 'p-handle' });
     const status = el('div', { class: 'p-status' });
     const bio = el('div', { class: 'p-bio' });
     const paint = () => {
-      banner.style.background = bannerColor(draft.banner);
+      banner.style.background = bannerStyle(draft.banner);
+      removeAvatar.hidden = !draft.avatar;
+      removeBanner.hidden = !isImage(draft.banner);
       face.firstChild.replaceWith(avatar({ ...me, ...draft }, 104));
       name.textContent = draft.name || me.username;
       handle.textContent = `@${me.username}${draft.pronouns ? ` · ${draft.pronouns}` : ''}`;
@@ -109,7 +124,9 @@ export function mount(view, ctx) {
       return el('label', { class: 'p-field' }, el('span', {}, label), f);
     };
     const accents = el('div', { class: 'swatches' }, ...ACCENTS.map((c) => el('button', { 'data-c': c, style: `background:${c}`, title: c, onclick: () => ((draft.accent = c), paint()) })));
-    const banners = el('div', { class: 'p-banners' }, ...BANNERS.map((b) => el('button', { 'data-b': b, style: `background:${b}`, onclick: () => ((draft.banner = b), paint()) })));
+    const banners = el('div', { class: 'p-banners' }, ...BANNERS.map((b) => el('button', { 'data-b': b, style: `background:${b}`, title: b, onclick: () => ((draft.banner = b), paint()) })));
+    const removeAvatar = el('button', { class: 'button', onclick: () => ((draft.avatar = ''), paint()) }, 'Remove');
+    const removeBanner = el('button', { class: 'button', onclick: () => ((draft.banner = ''), paint()) }, 'Remove');
     const save = el('button', { class: 'button primary' }, 'Save profile');
     save.onclick = async () => {
       save.disabled = true;
@@ -125,7 +142,7 @@ export function mount(view, ctx) {
       'div',
       { class: 'p-card' },
       banner,
-      el('div', { class: 'p-head' }, face, picker, el('div', { class: 'p-who' }, name, handle, status)),
+      el('div', { class: 'p-head' }, face, avatarFile, bannerFile, el('div', { class: 'p-who' }, name, handle, status)),
       bio,
     );
     const editor = el(
@@ -136,8 +153,9 @@ export function mount(view, ctx) {
       input('pronouns', 'Pronouns', 24),
       input('status', 'Status', 80),
       input('bio', 'About you', 300, true),
+      el('div', { class: 'p-field' }, el('span', {}, 'Picture'), el('div', { class: 'p-actions' }, el('button', { class: 'button', onclick: () => avatarFile.click() }, 'Upload image'), removeAvatar), el('span', { class: 'p-hint' }, 'PNG, JPEG, WebP or GIF (animated GIFs stay animated), up to 2 MB.')),
+      el('div', { class: 'p-field' }, el('span', {}, 'Banner'), el('div', { class: 'p-actions' }, el('button', { class: 'button', onclick: () => bannerFile.click() }, 'Upload image'), removeBanner), banners, el('span', { class: 'p-hint' }, 'An image or GIF up to 4 MB, or a colour.')),
       el('div', { class: 'p-field' }, el('span', {}, 'Accent'), accents),
-      el('div', { class: 'p-field' }, el('span', {}, 'Banner'), banners),
       el('div', { class: 'p-actions' }, save),
       el('h3', {}, 'Account'),
       el(

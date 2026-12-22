@@ -107,10 +107,43 @@ export function codeFrom(text, lang) {
   return (m ? m[1] : text).trim();
 }
 
+// Profile images come from the app server as /api/media/… paths.
+let mediaBase = '';
+export const setMediaBase = (base) => (mediaBase = (base || '').replace(/\/$/, ''));
+export const media = (u) => (u && u.startsWith('/api/') ? mediaBase + u : u || '');
+export const isImage = (u) => !!u && (u.startsWith('data:image/') || u.startsWith('/api/media/'));
+
+/** Reads an image file as a data: URL. GIFs stay as they are (animated); others are scaled to fit
+ * `maxW`×`maxH` and saved as WebP. Throws if the result is over `limit` bytes. */
+export async function pickImage(file, { maxW, maxH, limit }) {
+  let url;
+  if (file.type === 'image/gif') {
+    if (file.size > limit) throw new Error(`GIFs can be up to ${Math.round(limit / 1e6)} MB`);
+    url = await new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(fr.result);
+      fr.onerror = () => reject(new Error('Could not read that file'));
+      fr.readAsDataURL(file);
+    });
+  } else {
+    const bmp = await createImageBitmap(file).catch(() => {
+      throw new Error('That file is not an image Tachyon can read');
+    });
+    const scale = Math.min(1, maxW / bmp.width, maxH / bmp.height);
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * scale);
+    c.height = Math.round(bmp.height * scale);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    url = c.toDataURL('image/webp', 0.88);
+  }
+  if (url.length * 0.75 > limit) throw new Error(`That image is too large (up to ${Math.round(limit / 1e6)} MB)`);
+  return url;
+}
+
 export function avatar(profile, size = 32) {
   const name = profile?.name || profile?.username || '?';
   const box = el('span', { class: 'avatar', style: `--s:${size}px;${profile?.accent ? `--a:${profile.accent}` : ''}`, title: name });
-  if (profile?.avatar) box.append(el('img', { src: profile.avatar, alt: '' }));
+  if (profile?.avatar) box.append(el('img', { src: media(profile.avatar), alt: '' }));
   else box.append(name[0].toUpperCase());
   return box;
 }
