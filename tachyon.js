@@ -3148,7 +3148,8 @@
       laxAllowed: navigate && topLevel && (method2 === "GET" || method2 === "HEAD"),
       script: false
     });
-    const referrer = req.referrer ? safeURL(codec.unwrap(req.referrer)) : null;
+    const decoded = req.referrer ? codec.decode(req.referrer) : null;
+    const referrer = decoded ? safeURL(decoded) : null;
     const headers = requestHeaders(req, {
       target,
       initiator,

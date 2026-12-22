@@ -2,6 +2,9 @@ import { Background } from './bg.js';
 import { $, el, icon, ICONS, contextMenu, closeMenu, toast, morph, flip, slideIndicator, dialog } from './ui.js';
 import { DevTools } from './devtools.js';
 import { Cloak, CLOAK_DEFAULTS, PRESETS } from './cloak.js';
+import { Api } from './api.js';
+import { APPS, appById, parseAppUrl } from './apps/index.js';
+import { avatar, errorBox, spinner } from './apps/common.js';
 
 // Settings
 
@@ -30,6 +33,7 @@ const DEFAULTS = {
   relay: CONFIG.relay || (local ? 'ws://127.0.0.1:8791/tachyon' : ''),
   key: CONFIG.key ?? (local ? 'dev' : ''),
   transport: 'auto',
+  server: CONFIG.server || (local ? 'http://127.0.0.1:8793' : ''),
 };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('tachyon:settings') || '{}') };
 if (settings.background === 'aurora') settings.background = 'ocean'; // Aurora was removed
@@ -52,7 +56,28 @@ const cloak = new Cloak({
     });
   },
 });
-const save = () => localStorage.setItem('tachyon:settings', JSON.stringify(settings));
+// Settings that follow your account between browsers (the connection and lock stay per browser).
+const SYNCED = ['theme', 'background', 'speed', 'accent', 'motion', 'pauseWhileBrowsing', 'search', 'restoreTabs', 'showShortcuts', 'shortcuts', 'cloak'];
+const save = () => {
+  localStorage.setItem('tachyon:settings', JSON.stringify(settings));
+  if (api.signedIn) api.save('settings', Object.fromEntries(SYNCED.map((k) => [k, settings[k]])));
+};
+const api = new Api(settings.server);
+async function pullSettings() {
+  const v = await api.load('settings');
+  if (!v) return save();
+  for (const k of SYNCED) if (k in v) settings[k] = k === 'cloak' ? { ...CLOAK_DEFAULTS, ...v[k] } : v[k];
+  localStorage.setItem('tachyon:settings', JSON.stringify(settings));
+  apply();
+  cloak.apply();
+  if (document.body.classList.contains('settings')) renderSettings();
+}
+let wasSignedIn = api.signedIn;
+api.onChange(() => {
+  if (api.signedIn && !wasSignedIn) pullSettings();
+  wasSignedIn = api.signedIn;
+  renderAccount();
+});
 
 const bg = new Background($('#bg'));
 
@@ -240,6 +265,12 @@ function renameGroup(g) {
 function setIcon(tab) {
   const fav = tab.fav;
   if (!tab.url) return fav.replaceChildren(mark());
+  if (tab.app) {
+    const app = appById(tab.app.id);
+    const svg = icon(app.icon);
+    svg.style.color = app.color;
+    return fav.replaceChildren(svg);
+  }
   if (!tab.iconSrc) return fav.replaceChildren(icon(ICONS.globe));
   if (fav.querySelector('img')?.getAttribute('src') === tab.iconSrc) return;
   const img = el('img', { src: tab.iconSrc, alt: '', class: 'fade' });
@@ -317,7 +348,7 @@ function pressTab(e, tab) {
   addEventListener('pointercancel', up);
 }
 
-function newTab(url, { group = null, at = null, focus = true } = {}) {
+function newTab(url, { group = null, at = null, focus = true, args } = {}) {
   const tab = { url: '', title: 'New tab', iconSrc: '', frame: null, group: null };
   tab.label = el('span', { class: 'title' }, tab.title);
   tab.fav = el('span', { class: 'fav' });
@@ -348,7 +379,7 @@ function newTab(url, { group = null, at = null, focus = true } = {}) {
   renderStrip();
   requestAnimationFrame(() => requestAnimationFrame(() => tab.button.classList.remove('enter')));
   if (focus || !active) select(tab);
-  if (url) go(url, tab);
+  if (url) go(url, tab, args);
   else if (focus) {
     $('#search').value = '';
     focusInput();
@@ -407,9 +438,13 @@ function ensureFrame(tab) {
   return f;
 }
 
-function go(input, tab = active) {
-  if (!input.trim()) return;
+function go(input, tab = active, args = {}) {
+  const text = input.trim();
+  if (!text) return;
+  if (/^tachyon:\/\//i.test(text)) return openApp(tab, text, args);
+  if (/^\?\s*\S/.test(text)) return openApp(tab, 'tachyon://ai', { ask: text.replace(/^\?\s*/, '') });
   if (!proxy) return toast('Not connected to a relay');
+  if (tab.app) closeApp(tab);
   const f = ensureFrame(tab);
   f.go(input);
   tab.url = f.url;
@@ -417,6 +452,144 @@ function go(input, tab = active) {
   setLoading(tab, true);
   setIcon(tab);
   persist();
+}
+
+// App tabs (tachyon://youtube, …): an app's view takes the place of the page.
+
+function appContext(tab, app) {
+  return {
+    api,
+    settings,
+    toast,
+    tab,
+    get proxy() {
+      return proxy;
+    },
+    get active() {
+      return tab === active;
+    },
+    img: (url) => (url && proxy && /^https?:/.test(url) ? proxy.encode(url) : url || ''),
+    open: (url, { here = false, background = false } = {}) => (here ? go(url, tab) : newTab(url, { focus: !background, group: groupOf(tab) })),
+    openApp: (id, args = {}, { here = false } = {}) => (here ? openApp(tab, `tachyon://${id}`, args) : newTab(`tachyon://${id}`, { args, group: groupOf(tab) })),
+    setTitle: (t) => {
+      tab.title = t || app.name;
+      tab.label.textContent = tab.title;
+      tab.button.title = tab.title;
+      if (tab === active) cloak.setReal(`${tab.title} · Tachyon`, '');
+    },
+    setPath: (path) => {
+      tab.url = `tachyon://${app.id}${path ? `/${path}` : ''}`;
+      if (tab === active) $('#address').value = tab.url;
+      persist();
+    },
+    signIn: () => newTab('tachyon://profile'),
+    focus: () => select(tab),
+    openSettings: (to) => openSettings(to),
+  };
+}
+
+async function openApp(tab, url, args = {}) {
+  const parsed = parseAppUrl(url);
+  if (!parsed) return toast('There is no app at that address');
+  const app = appById(parsed.id);
+  if (tab.frame) {
+    tab.frame.destroy();
+    tab.frame = null;
+  }
+  setLoading(tab, false);
+  if (tab.app?.id === app.id && tab.app.inst?.navigate && !args.fresh) {
+    tab.app.inst.navigate({ ...parsed, ...args });
+    return select(tab);
+  }
+  closeApp(tab);
+  const view = el('div', { class: 'app-view', 'data-app': app.id }, el('div', { class: 'app-loading' }, spinner()));
+  $('#views').append(view);
+  tab.app = { id: app.id, view, inst: null };
+  tab.url = url;
+  tab.iconSrc = '';
+  tab.host = '';
+  tab.title = app.name;
+  tab.label.textContent = app.name;
+  setIcon(tab);
+  select(tab);
+  persist();
+  try {
+    const mod = await app.load();
+    if (tab.app?.view !== view) return;
+    view.replaceChildren();
+    tab.app.inst = (await mod.mount(view, appContext(tab, app), { ...parsed, ...args })) || {};
+  } catch (e) {
+    console.error(e);
+    if (tab.app?.view === view) view.replaceChildren(errorBox(e, () => openApp(tab, tab.url, { fresh: true })));
+  }
+}
+function closeApp(tab) {
+  if (!tab.app) return;
+  try {
+    tab.app.inst?.destroy?.();
+  } catch {}
+  const v = tab.app.view;
+  v.classList.remove('on');
+  setTimeout(() => v.remove(), 420);
+  tab.app = null;
+}
+
+// The launcher: apps, your account and settings, from the bar or the home screen.
+
+function toggleLauncher(anchor) {
+  if ($('#launcher')) return closeLauncher();
+  const r = anchor.getBoundingClientRect();
+  const me = api.me;
+  const openHere = (url) => {
+    closeLauncher();
+    if (active && !active.url) go(url, active);
+    else newTab(url);
+  };
+  const panel = el(
+    'div',
+    { id: 'launcher', style: `top:${r.bottom + 8}px;right:${Math.max(8, innerWidth - r.right)}px` },
+    el(
+      'button',
+      { class: 'launcher-account', onclick: () => openHere('tachyon://profile') },
+      me ? avatar(me, 38) : el('span', { class: 'avatar', style: '--s:38px' }, icon(ICONS.grid)),
+      el('span', { class: 'who' }, el('span', { class: 'name' }, me ? me.name : 'Sign in'), el('span', { class: 'sub' }, me ? me.status || `@${me.username}` : api.ready ? 'Sync settings, chat and use AI' : 'Add an app server in Settings')),
+    ),
+    el(
+      'div',
+      { class: 'launcher-grid' },
+      ...APPS.filter((a) => a.id !== 'profile').map((a, i) =>
+        el('button', { class: 'launcher-app', style: `--c:${a.color};--i:${i}`, onclick: () => openHere(`tachyon://${a.id}`) }, el('span', { class: 'app-icon' }, icon(a.icon)), el('span', {}, a.name)),
+      ),
+    ),
+    el(
+      'div',
+      { class: 'launcher-foot' },
+      el('button', { class: 'menu-item', onclick: () => (closeLauncher(), openSettings()) }, icon(ICONS.gear), el('span', { class: 'menu-label' }, 'Settings')),
+      me ? el('button', { class: 'menu-item', onclick: async () => (closeLauncher(), await api.logout(), toast('Signed out')) }, icon(ICONS.arrow), el('span', { class: 'menu-label' }, 'Sign out')) : '',
+    ),
+  );
+  document.body.append(panel);
+  requestAnimationFrame(() => panel.classList.add('on'));
+  setTimeout(() => addEventListener('pointerdown', launcherOutside, true));
+}
+function launcherOutside(e) {
+  if (!e.target.closest('#launcher, #apps, #apps2')) closeLauncher();
+}
+function closeLauncher() {
+  const p = $('#launcher');
+  removeEventListener('pointerdown', launcherOutside, true);
+  if (!p) return;
+  p.id = '';
+  p.classList.add('launcher-closing');
+  p.classList.remove('on');
+  setTimeout(() => p.remove(), 220);
+}
+function renderAccount() {
+  for (const b of [$('#apps'), $('#apps2')]) {
+    if (!b) continue;
+    b.replaceChildren(api.me ? avatar(api.me, 22) : icon(ICONS.grid));
+    b.title = api.me ? `${api.me.name} · Apps` : 'Apps (Alt+A)';
+  }
 }
 
 function select(tab) {
@@ -427,18 +600,21 @@ function select(tab) {
   progress(tab.button.classList.contains('loading'));
   for (const t of tabs) {
     t.button.classList.toggle('on', t === tab);
-    t.frame?.iframe.classList.toggle('on', t === tab && !!t.url);
+    t.frame?.iframe.classList.toggle('on', t === tab && !!t.url && !t.app);
+    t.app?.view.classList.toggle('on', t === tab);
   }
   const browsing = !!tab.url;
   document.body.classList.toggle('chrome', browsing || tabs.length > 1);
   document.body.classList.toggle('site', browsing);
   $('#home').classList.toggle('hidden', browsing);
   $('#address').value = tab.url;
-  if (dev.isOpen) browsing ? dev.attach(tab) : dev.close();
+  document.body.classList.toggle('in-app', !!tab.app);
+  if (dev.isOpen) browsing && !tab.app ? dev.attach(tab) : dev.close();
   $('#devtools').classList.toggle('on', dev.isOpen);
   cloak.setReal(browsing ? `${tab.title} · Tachyon` : 'Tachyon', browsing ? tab.iconSrc : '');
   pauseBackground();
   measureBar();
+  document.dispatchEvent(new CustomEvent('tachyon:tab'));
 }
 
 function closeTab(tab, { remember = true } = {}) {
@@ -454,6 +630,7 @@ function closeTab(tab, { remember = true } = {}) {
   tab.button.classList.add('leave');
   setTimeout(() => tab.button.remove(), 420);
   tab.frame?.destroy();
+  closeApp(tab);
   if (!tabs.length) newTab();
   else select(tab === active ? tabs[Math.min(i, tabs.length - 1)] : active);
   renderStrip();
@@ -501,6 +678,9 @@ function pageMenus(tab) {
       { label: 'Back', keys: 'Alt ←', action: () => tab.frame.back() },
       { label: 'Forward', keys: 'Alt →', action: () => tab.frame.forward() },
       { label: 'Reload', keys: 'Ctrl R', action: () => (tab.frame.reload(), setLoading(tab, true)) },
+      '-',
+      { label: 'Summarize this page with AI', action: () => newTab('tachyon://ai', { args: { task: 'summarize', context: `${doc.title}\n${tab.url}\n\n${(doc.body?.innerText || '').slice(0, 24000)}`, ask: `Summarize “${doc.title || tab.url}”` }, group: groupOf(tab) }) },
+      ...(selection ? [{ label: 'Explain selection with AI', action: () => newTab('tachyon://ai', { args: { task: 'explain', context: `From ${tab.url}`, ask: selection.slice(0, 4000) }, group: groupOf(tab) }) }] : []),
       '-',
       { label: 'Copy page address', action: () => copy(tab.url, 'Address') },
       { label: 'Inspect', keys: 'Ctrl Shift E', action: () => { dev.selected = t.nodeType === 1 ? t : t.parentElement; dev.view = 'elements'; dev.open(tab); $('#devtools').classList.add('on'); } },
@@ -716,6 +896,7 @@ function renderSettings(animate = false) {
       row('Status', '', el('span', { id: 'connection', class: 'muted' }, connection)),
       row('Relay', 'The address of your relay.', field('relay', 'text', 'wss://your-relay/tachyon')),
       row('Key', 'The access key your relay was set up with.', field('key', 'password')),
+      row('App server', 'Accounts, chat, AI, YouTube and Music.', field('server', 'text', 'https://your-server')),
       row('Transport', 'Auto uses a WebSocket, and plain HTTPS where WebSockets are blocked.', seg('transport', [['auto', 'Auto'], ['ws', 'WebSocket'], ['http', 'HTTPS']], { reconnect: true })),
     ];
   } else {
@@ -1038,14 +1219,17 @@ for (const [id, name] of [['#new', 'plus'], ['#back', 'back'], ['#forward', 'for
 }
 $('#search-icon').append(icon(ICONS.search));
 $('#new').onclick = () => newTab();
-$('#back').onclick = () => active?.frame?.back();
-$('#forward').onclick = () => active?.frame?.forward();
+$('#back').onclick = () => (active?.app ? active.app.inst?.back?.() : active?.frame?.back());
+$('#forward').onclick = () => (active?.app ? active.app.inst?.forward?.() : active?.frame?.forward());
+$('#apps').onclick = (e) => toggleLauncher(e.currentTarget);
+$('#apps2').onclick = (e) => toggleLauncher(e.currentTarget);
 $('#reload').onclick = () => {
   const b = $('#reload');
   b.classList.remove('spin');
   void b.offsetWidth;
   b.classList.add('spin');
-  if (active?.frame) active.frame.reload(), setLoading(active, true);
+  if (active?.app) openApp(active, active.url, { fresh: true });
+  else if (active?.frame) active.frame.reload(), setLoading(active, true);
 };
 $('#devtools').onclick = () => devtools();
 $('#gear').onclick = openSettings;
@@ -1082,7 +1266,8 @@ addEventListener('keydown', (e) => {
     select(tabs[(tabs.indexOf(active) + (e.shiftKey ? -1 : 1) + tabs.length) % tabs.length]);
   } else if (e.altKey && e.key === 'ArrowLeft') active?.frame?.back();
   else if (e.altKey && e.key === 'ArrowRight') active?.frame?.forward();
-  else if (e.key === 'Escape') closeSettings();
+  else if (alt && e.code === 'KeyA') (e.preventDefault(), toggleLauncher(active?.url ? $('#apps') : $('#apps2')));
+  else if (e.key === 'Escape') (closeSettings(), closeLauncher());
   else if (e.key === '/' && !active?.url && document.activeElement?.tagName !== 'INPUT') (e.preventDefault(), $('#search').focus());
 });
 
@@ -1095,8 +1280,10 @@ if (settings.cloak.autoBlank && !cloak.inBlank() && !params.has('blank')) {
     addEventListener('pointerdown', () => cloak.openBlank(), { once: true, capture: true });
   }
 }
+renderAccount();
 await unlock();
 await connect();
+if (api.signedIn) api.refresh().then(pullSettings);
 renderShortcuts();
 const savedRaw = settings.restoreTabs ? JSON.parse(localStorage.getItem('tachyon:tabs') || '[]') : [];
 // v1 saved a list of URLs; v2 saves tabs with their groups.

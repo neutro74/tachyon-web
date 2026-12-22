@@ -18,6 +18,8 @@ export const icon = (d) => {
   return t.content.firstChild;
 };
 export const ICONS = {
+  grid: '<rect x="2.5" y="2.5" width="4.2" height="4.2" rx="1.2"/><rect x="9.3" y="2.5" width="4.2" height="4.2" rx="1.2"/><rect x="2.5" y="9.3" width="4.2" height="4.2" rx="1.2"/><rect x="9.3" y="9.3" width="4.2" height="4.2" rx="1.2"/>',
+  sparkle: '<path d="M8 2.2 9.4 6.6 13.8 8 9.4 9.4 8 13.8 6.6 9.4 2.2 8 6.6 6.6z"/>',
   edit: '<path d="M10.5 3.5 12.5 5.5 6 12H4v-2z"/>',
   back: '<path d="M10 3 5 8l5 5"/>',
   forward: '<path d="m6 3 5 5-5 5"/>',
