@@ -110,7 +110,7 @@ export function codeFrom(text, lang) {
 // Profile images come from the app server as /api/media/… paths.
 let mediaBase = '';
 export const setMediaBase = (base) => (mediaBase = (base || '').replace(/\/$/, ''));
-export const media = (u) => (u && u.startsWith('/api/') ? mediaBase + u : u || '');
+export const media = (u) => (u && u.startsWith('/') && !u.startsWith('//') ? mediaBase + u : u || '');
 export const isImage = (u) => !!u && (u.startsWith('data:image/') || u.startsWith('/api/media/'));
 
 /** Reads an image file as a data: URL. GIFs stay as they are (animated); others are scaled to fit

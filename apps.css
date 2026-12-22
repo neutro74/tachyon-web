@@ -521,3 +521,22 @@ textarea.field { height: auto; padding: 10px 13px; resize: vertical; font: inher
 .p-banners button:hover { transform: scale(1.08); }
 .p-banners button.on { outline-color: var(--ink); }
 .p-status[hidden] { display: none; }
+
+/* Games */
+.g-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 16px; padding: 8px 6px 40px; }
+.g-card { display: grid; gap: 7px; text-align: left; }
+.g-art { position: relative; aspect-ratio: 2 / 3; border-radius: 14px; overflow: hidden; background: var(--surface); display: grid; place-items: center; transition: transform var(--slow) var(--spring); }
+.g-card:hover .g-art { transform: translateY(-3px); }
+.g-card:active .g-art { transform: scale(0.97); }
+.g-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 400ms var(--ease); }
+.g-art img.ok { opacity: 1; }
+.g-letter { font-size: 40px; font-weight: 700; color: var(--muted); }
+.g-title { font-weight: 600; font-size: 13.5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.g-sub { color: var(--muted); font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.g-play { height: 100%; display: flex; flex-direction: column; gap: 10px; }
+.g-bar { display: flex; align-items: center; gap: 8px; }
+.g-bar-title { font-weight: 600; margin-left: 4px; }
+.g-stage { flex: 1; min-height: 0; border-radius: var(--r-l); overflow: hidden; background: #000; }
+.g-frame { width: 100%; height: 100%; border: 0; display: block; }
+.games .app-body:has(.g-play) { overflow: hidden; }
+[hidden] { display: none !important; }
