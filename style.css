@@ -65,7 +65,7 @@ body.chrome #bar { transform: none; opacity: 1; }
 #tabs {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   padding: 8px 8px 0;
   overflow-x: auto;
   scrollbar-width: none;
@@ -76,24 +76,88 @@ body.chrome #bar { transform: none; opacity: 1; }
   align-items: center;
   gap: 8px;
   min-width: 0;
-  flex: 0 1 220px;
-  height: 32px;
-  padding: 0 6px 0 10px;
-  border-radius: 9px;
+  flex: 0 1 230px;
+  height: 34px;
+  padding: 0 5px 0 11px;
+  border-radius: 10px;
   color: var(--muted);
+  overflow: hidden;
+  container-type: inline-size;
+  cursor: default;
+  user-select: none;
   transition: background var(--fast) var(--ease), color var(--fast) var(--ease), flex-basis var(--slow) var(--ease),
-    opacity var(--slow) var(--ease), transform var(--slow) var(--spring);
+    padding var(--slow) var(--ease), opacity var(--slow) var(--ease), transform var(--slow) var(--spring), box-shadow var(--fast) var(--ease);
 }
-.tab:hover { background: var(--faint); }
-.tab.on { background: color-mix(in oklab, var(--ink) 14%, transparent); color: var(--ink); }
-.tab.enter { flex-basis: 0; opacity: 0; transform: scale(0.9); }
-.tab.leave { flex-basis: 0; opacity: 0; padding: 0; transform: scale(0.9); }
-.tab img, .tab .dot { width: 16px; height: 16px; flex: none; border-radius: 4px; }
-.tab .dot { background: var(--faint); }
-.tab span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.tab .x { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; opacity: 0; transition: opacity var(--fast); }
-.tab:hover .x, .tab.on .x { opacity: 0.7; }
-.tab .x:hover { opacity: 1; background: var(--faint); }
+.tab::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 1px;
+  background: var(--line);
+  transition: opacity var(--fast) var(--ease);
+}
+.tab:first-child::before, .tab:hover::before, .tab.on::before, .tab:hover + .tab::before, .tab.on + .tab::before, .group-chip + .tab::before { opacity: 0; }
+.tab:hover { background: color-mix(in oklab, var(--ink) 6%, transparent); color: color-mix(in oklab, var(--ink) 85%, transparent); }
+.tab.on {
+  background: color-mix(in oklab, var(--ink) 12%, transparent);
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--ink) 8%, transparent), 0 4px 14px -8px rgb(0 0 0 / 0.6);
+}
+.tab.enter { flex-basis: 0; opacity: 0; transform: translateY(6px); padding: 0; }
+.tab.leave { flex-basis: 0; opacity: 0; padding: 0; transform: scale(0.92); pointer-events: none; }
+.tab.dragging { z-index: 2; transition: background var(--fast), box-shadow var(--fast); box-shadow: 0 10px 28px -10px rgb(0 0 0 / 0.75); background: color-mix(in oklab, var(--ink) 16%, var(--bg)); }
+.tab .fav { position: relative; width: 16px; height: 16px; flex: none; display: grid; place-items: center; }
+.tab .fav > * { grid-area: 1 / 1; transition: opacity 220ms var(--ease), transform 300ms var(--spring); }
+.tab .fav img { width: 16px; height: 16px; border-radius: 3px; object-fit: contain; }
+.tab .fav img.fade { opacity: 0; transform: scale(0.6); }
+.tab .fav svg { width: 15px; height: 15px; }
+.tab .fav svg.mark { width: 17px; height: 17px; }
+.tab .fav::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid color-mix(in oklab, var(--ink) 15%, transparent);
+  border-top-color: var(--accent);
+  opacity: 0;
+  transform: scale(0.5);
+  transition: opacity 200ms var(--ease), transform 300ms var(--spring);
+}
+.tab.loading .fav > * { opacity: 0; transform: scale(0.5); }
+.tab.loading .fav::after { opacity: 1; transform: none; animation: spin 0.7s linear infinite; }
+@keyframes spin { to { rotate: 360deg; } }
+.tab .title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent);
+}
+.tab .x {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  opacity: 0;
+  transform: scale(0.7);
+  transition: opacity var(--fast) var(--ease), transform var(--fast) var(--spring), background var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+.tab .x svg { width: 12px; height: 12px; }
+.tab:hover .x, .tab.on .x { opacity: 1; transform: none; }
+.tab .x:hover { background: color-mix(in oklab, var(--ink) 14%, transparent); color: var(--ink); }
+.tab .x:active { transform: scale(0.85); }
+@container (max-width: 74px) {
+  .title { display: none; }
+  .x { display: none !important; }
+}
+#new { flex: none; margin-left: 4px; width: 30px; height: 30px; border-radius: 50%; }
+#new svg { transition: transform var(--slow) var(--spring); }
+#new:hover svg { transform: rotate(90deg); }
 
 .icon {
   width: 32px;
@@ -106,6 +170,13 @@ body.chrome #bar { transform: none; opacity: 1; }
 }
 .icon:hover { background: var(--faint); color: var(--ink); }
 .icon:active { transform: scale(0.92); }
+.icon svg { transition: transform var(--slow) var(--spring); }
+#back:hover svg { transform: translateX(-2px); }
+#forward:hover svg { transform: translateX(2px); }
+#reload.spin svg { animation: spin-once 520ms var(--ease); }
+@keyframes spin-once { from { rotate: 0deg; } to { rotate: 360deg; } }
+#gear:hover svg, #gear2:hover svg { transform: rotate(90deg); }
+#devtools:hover svg { transform: scaleX(1.15); }
 .icon.on { background: color-mix(in oklab, var(--ink) 14%, transparent); color: var(--ink); }
 .muted { color: var(--muted); }
 
@@ -118,9 +189,14 @@ body.chrome #bar { transform: none; opacity: 1; }
   border: 1px solid transparent;
   background: var(--faint);
   outline: none;
-  transition: border-color var(--fast) var(--ease), background var(--fast) var(--ease);
+  transition: border-color var(--fast) var(--ease), background var(--fast) var(--ease), box-shadow var(--slow) var(--ease);
 }
-#address:focus { border-color: var(--line); background: color-mix(in oklab, var(--ink) 6%, var(--bg)); }
+#address:hover { background: color-mix(in oklab, var(--ink) 13%, transparent); }
+#address:focus {
+  border-color: color-mix(in oklab, var(--accent) 30%, transparent);
+  background: color-mix(in oklab, var(--ink) 6%, var(--bg));
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--accent) 9%, transparent);
+}
 
 #progress {
   position: absolute;
@@ -190,6 +266,8 @@ body.chrome #bar { transform: none; opacity: 1; }
   transition: opacity 150ms var(--ease), transform 180ms var(--ease);
 }
 #menu.on { opacity: 1; transform: none; }
+#menu.on > * { animation: menu-item 260ms var(--ease) both; animation-delay: calc(var(--i, 0) * 14ms); }
+@keyframes menu-item { from { opacity: 0; transform: translateY(-3px); } }
 .menu-item {
   display: flex;
   align-items: center;
@@ -327,6 +405,8 @@ body.settings #scrim { opacity: 1; pointer-events: auto; }
 body.settings #settings { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%); }
 
 #sections {
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -344,10 +424,11 @@ body.settings #settings { opacity: 1; pointer-events: auto; transform: translate
   transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
 }
 #sections button:hover { background: var(--faint); color: var(--ink); }
-#sections button.on { background: color-mix(in oklab, var(--ink) 11%, transparent); color: var(--ink); }
+#sections button.on { color: var(--ink); }
+#sections::before { border-radius: 10px; background: color-mix(in oklab, var(--ink) 11%, transparent); }
 
 #pane { overflow-y: auto; padding: 22px 28px 28px; }
-#pane > .enter { animation: pane-in 420ms var(--ease) both; }
+#pane > .enter > * { animation: pane-in 440ms var(--ease) both; animation-delay: calc(var(--i, 0) * 22ms); }
 @keyframes pane-in { from { opacity: 0; transform: translateY(8px); } }
 #pane header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 #pane h2 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
@@ -368,19 +449,37 @@ body.settings #settings { opacity: 1; pointer-events: auto; transform: translate
   transition: border-color var(--fast) var(--ease);
 }
 .row input:focus, .row select:focus { border-color: color-mix(in oklab, var(--accent) 40%, transparent); }
-.seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--faint); flex: none; }
-.seg button { height: 28px; padding: 0 11px; border-radius: 7px; color: var(--muted); transition: background var(--fast) var(--ease), color var(--fast) var(--ease); }
+.seg { position: relative; display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--faint); flex: none; isolation: isolate; }
+.seg::before, #sections::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  top: 0;
+  width: var(--ind-w, 0);
+  height: var(--ind-h, 0);
+  border-radius: 7px;
+  background: color-mix(in oklab, var(--ink) 16%, transparent);
+  opacity: var(--ind-o, 0);
+  transform: translate(var(--ind-x, 0), var(--ind-y, 0));
+  transition: transform 380ms var(--spring), width 380ms var(--spring), height 380ms var(--ease), opacity var(--fast);
+}
+.seg button { height: 28px; padding: 0 11px; border-radius: 7px; color: var(--muted); transition: color var(--fast) var(--ease), transform var(--fast) var(--ease); }
 .seg button:hover { color: var(--ink); }
-.seg button.on { background: color-mix(in oklab, var(--ink) 16%, transparent); color: var(--ink); }
+.seg button:active { transform: scale(0.95); }
+.seg button.on { color: var(--ink); }
 input[type='range'] { width: 170px; accent-color: var(--ink); }
 .swatches { display: flex; gap: 8px; flex: none; }
 .swatches button { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; outline: 2px solid transparent; outline-offset: 1px; transition: transform var(--fast) var(--spring), outline-color var(--fast); }
 .swatches button:hover { transform: scale(1.12); }
-.swatches button.on { outline-color: var(--ink); }
+.swatches button.on { outline-color: var(--ink); transform: scale(1.08); }
 .toggle { flex: none; width: 40px; height: 24px; border-radius: 12px; background: var(--faint); position: relative; transition: background var(--fast) var(--ease); }
 .toggle::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--muted); transition: transform var(--fast) var(--spring), background var(--fast); }
 .toggle.on { background: color-mix(in oklab, var(--ink) 28%, transparent); }
 .toggle.on::after { transform: translateX(16px); background: var(--ink); }
+.toggle::after { transition: transform var(--slow) var(--spring), background var(--fast), width var(--fast) var(--ease); }
+.toggle:active::after { width: 23px; }
+.toggle.on:active::after { transform: translateX(11px); }
 .button { flex: none; height: 34px; padding: 0 14px; border-radius: 9px; background: var(--faint); transition: background var(--fast) var(--ease), transform var(--fast) var(--ease); }
 .button:hover { background: color-mix(in oklab, var(--ink) 15%, transparent); }
 .button:active { transform: scale(0.97); }
@@ -393,33 +492,99 @@ input[type='range'] { width: 170px; accent-color: var(--ink); }
   #sections .title { display: none; }
 }
 
-/* Home shortcuts: pills under the search bar */
-#shortcuts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: min(640px, 92vw); margin-top: -14px; }
-.shortcut { position: relative; animation: rise 700ms var(--ease) both; animation-delay: calc(320ms + var(--i) * 40ms); }
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 34px;
-  padding: 0 14px 0 10px;
-  border-radius: 17px;
-  background: color-mix(in oklab, var(--ink) 6%, var(--bg));
-  border: 1px solid color-mix(in oklab, var(--ink) 7%, transparent);
-  color: color-mix(in oklab, var(--ink) 80%, transparent);
-  font-size: 13px;
-  transition: transform var(--fast) var(--ease), background var(--fast) var(--ease), border-color var(--fast) var(--ease);
+/* Home shortcuts: tiles under the search bar */
+#shortcuts { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: min(700px, 92vw); margin-top: -6px; min-height: 96px; }
+.tile { position: relative; width: 92px; animation: tile-in 520ms var(--spring) both; transition: opacity 220ms var(--ease), transform 220ms var(--ease); }
+.tile.leave { opacity: 0; transform: scale(0.8); }
+@keyframes tile-in { from { opacity: 0; transform: translateY(10px) scale(0.92); } }
+.tile-button {
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 12px 4px 10px;
+  border-radius: 14px;
+  transition: background var(--fast) var(--ease), transform var(--fast) var(--ease);
 }
-.pill:hover { transform: translateY(-1px); background: color-mix(in oklab, var(--ink) 9%, var(--bg)); border-color: color-mix(in oklab, var(--ink) 12%, transparent); }
-.pill:active { transform: scale(0.97); }
-.pill .fav { position: relative; width: 16px; height: 16px; border-radius: 4px; display: grid; place-items: center; font-size: 10px; font-weight: 600; color: var(--muted); background: var(--faint); overflow: hidden; }
-.pill .fav img { position: absolute; inset: 0; width: 16px; height: 16px; }
-.pill.add { width: 34px; padding: 0; justify-content: center; color: var(--muted); }
-.pill.add:hover { color: var(--ink); }
-.shortcut .remove { position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: var(--bg); border: 1px solid var(--line); color: var(--muted); opacity: 0; transform: scale(0.7); transition: opacity var(--fast) var(--ease), transform var(--fast) var(--spring); }
-.shortcut:hover .remove { opacity: 1; transform: none; }
-.shortcut .remove:hover { color: var(--ink); }
-.shortcut .remove svg { width: 9px; height: 9px; }
-.add-input { width: 230px; height: 34px; padding: 0 14px; border-radius: 17px; border: 1px solid color-mix(in oklab, var(--accent) 30%, transparent); background: color-mix(in oklab, var(--ink) 8%, var(--bg)); outline: none; font-size: 13px; animation: rise 300ms var(--ease) both; }
+.tile-button:hover { background: color-mix(in oklab, var(--ink) 7%, transparent); }
+.tile-button:active { transform: scale(0.95); }
+.tile-icon {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in oklab, var(--ink) 8%, var(--bg));
+  border: 1px solid color-mix(in oklab, var(--ink) 8%, transparent);
+  color: var(--muted);
+  overflow: hidden;
+  transition: transform var(--slow) var(--spring), border-color var(--fast) var(--ease);
+}
+.tile-button:hover .tile-icon { transform: translateY(-2px); border-color: color-mix(in oklab, var(--ink) 14%, transparent); }
+.tile-icon .letter { font-weight: 600; font-size: 17px; transition: opacity 200ms var(--ease); }
+.tile-icon img { position: absolute; width: 24px; height: 24px; opacity: 0; transform: scale(0.7); transition: opacity 260ms var(--ease), transform 360ms var(--spring); }
+.tile-icon img.ok { opacity: 1; transform: none; }
+.tile-icon:has(img.ok) .letter { opacity: 0; }
+.tile-name { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12.5px; color: color-mix(in oklab, var(--ink) 78%, transparent); }
+.tile.add .tile-icon { background: none; border-style: dashed; }
+.tile.add .tile-icon svg { transition: transform var(--slow) var(--spring); }
+.tile.add:hover .tile-icon svg { transform: rotate(90deg); }
+.tile.add .tile-name { color: var(--muted); }
+.tile-edit {
+  position: absolute;
+  top: 4px;
+  right: 10px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  background: color-mix(in oklab, var(--ink) 8%, var(--bg));
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity var(--fast) var(--ease), transform var(--fast) var(--spring), color var(--fast);
+}
+.tile-edit svg { width: 12px; height: 12px; }
+.tile:hover .tile-edit { opacity: 1; transform: none; }
+.tile-edit:hover { color: var(--ink); }
+
+/* Dialogs */
+.sheet { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgb(0 0 0 / 0); transition: background 280ms var(--ease); }
+.sheet.on { background: rgb(0 0 0 / 0.45); }
+.sheet .card {
+  width: min(380px, calc(100vw - 32px));
+  padding: 20px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: color-mix(in oklab, var(--ink) 4%, var(--bg));
+  box-shadow: 0 40px 90px -30px rgb(0 0 0 / 0.75);
+  opacity: 0;
+  transform: translateY(12px) scale(0.96);
+  transition: opacity 280ms var(--ease), transform 380ms var(--spring);
+}
+.sheet.on .card { opacity: 1; transform: none; }
+.form { display: grid; gap: 12px; }
+.form h3 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
+.form label { display: grid; gap: 6px; font-size: 12.5px; color: var(--muted); }
+.form input {
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: color-mix(in oklab, var(--ink) 5%, var(--bg));
+  color: var(--ink);
+  outline: none;
+  font-size: 14px;
+  transition: border-color var(--fast) var(--ease), background var(--fast) var(--ease);
+}
+.form input:focus { border-color: color-mix(in oklab, var(--accent) 45%, transparent); background: color-mix(in oklab, var(--ink) 7%, var(--bg)); }
+.form .actions { display: flex; gap: 8px; margin-top: 6px; }
+.form .spacer { flex: 1; }
+.button.primary { background: var(--ink); color: var(--bg); }
+.button.primary:hover { background: color-mix(in oklab, var(--ink) 85%, var(--bg)); }
+.button.danger { color: color-mix(in oklab, #ff6b6b 80%, var(--ink)); }
 
 /* Cloak cover: shown instantly (no transition) so the browser's tab preview captures it */
 #cover { position: fixed; inset: 0; z-index: 2147483000; background: #fff; visibility: hidden; }
@@ -475,6 +640,11 @@ body.locked #home, body.locked #corner, body.locked #bar { visibility: hidden; }
   transition: transform var(--slow) var(--spring), opacity var(--slow) var(--ease);
 }
 #toast.on { transform: translate(-50%, 0); opacity: 1; }
+
+/* Theme switch: the new theme grows out of the click */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-new(root) { animation: theme-reveal 620ms var(--ease); }
+@keyframes theme-reveal { from { clip-path: var(--vt); } to { clip-path: var(--vt-end); } }
 
 @media (prefers-reduced-motion: reduce) {
   :root:not([data-motion='full']) { --fast: 1ms; --slow: 1ms; }

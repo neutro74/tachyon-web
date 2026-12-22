@@ -1,5 +1,5 @@
 import { Background } from './bg.js';
-import { $, el, icon, ICONS, contextMenu, closeMenu, toast } from './ui.js';
+import { $, el, icon, ICONS, contextMenu, closeMenu, toast, morph, flip, slideIndicator, dialog } from './ui.js';
 import { DevTools } from './devtools.js';
 import { Cloak, CLOAK_DEFAULTS, PRESETS } from './cloak.js';
 
@@ -25,13 +25,7 @@ const DEFAULTS = {
   search: 'duckduckgo',
   restoreTabs: true,
   showShortcuts: true,
-  shortcuts: [
-    { title: 'YouTube', url: 'https://www.youtube.com/' },
-    { title: 'Discord', url: 'https://discord.com/app' },
-    { title: 'Wikipedia', url: 'https://en.wikipedia.org/' },
-    { title: 'Reddit', url: 'https://www.reddit.com/' },
-    { title: 'GitHub', url: 'https://github.com/' },
-  ],
+  shortcuts: [],
   lock: '',
   relay: CONFIG.relay || (local ? 'ws://127.0.0.1:8791/tachyon' : ''),
   key: CONFIG.key ?? (local ? 'dev' : ''),
@@ -242,22 +236,105 @@ function renameGroup(g) {
   input.addEventListener('blur', done, { once: true });
 }
 
+/** The tab's icon: the site's favicon, a globe when it has none, the Tachyon mark on a new tab. */
+function setIcon(tab) {
+  const fav = tab.fav;
+  if (!tab.url) return fav.replaceChildren(mark());
+  if (!tab.iconSrc) return fav.replaceChildren(icon(ICONS.globe));
+  if (fav.querySelector('img')?.getAttribute('src') === tab.iconSrc) return;
+  const img = el('img', { src: tab.iconSrc, alt: '', class: 'fade' });
+  img.onload = () => {
+    if (!img.naturalWidth) return img.onerror();
+    fav.replaceChildren(img);
+    requestAnimationFrame(() => img.classList.remove('fade'));
+  };
+  img.onerror = () => {
+    if (tab.iconSrc === img.getAttribute('src')) tab.iconSrc = '';
+    fav.replaceChildren(icon(ICONS.globe));
+  };
+}
+function mark() {
+  const t = document.createElement('template');
+  t.innerHTML = `<svg viewBox="-300 -124 424 331" fill="currentColor" class="mark">${$('#banner > g').innerHTML}</svg>`;
+  return t.content.firstChild;
+}
+function setLoading(tab, on) {
+  tab.button.classList.toggle('loading', on);
+  if (tab === active) progress(on);
+}
+
+/** Press to select, drag sideways to move. Tabs dropped between two tabs of a group join it. */
+function pressTab(e, tab) {
+  if (e.button === 1) return e.preventDefault(), closeTab(tab);
+  if (e.button !== 0 || e.target.closest('.x')) return;
+  select(tab);
+  const b = tab.button;
+  let start = e.clientX;
+  let dragging = false;
+  const center = (t) => {
+    const r = t.button.getBoundingClientRect();
+    return r.left + r.width / 2;
+  };
+  const move = (ev) => {
+    if (!dragging) {
+      if (Math.abs(ev.clientX - start) < 5) return;
+      dragging = true;
+      b.setPointerCapture(e.pointerId);
+      b.classList.add('dragging');
+    }
+    b.style.transform = `translateX(${ev.clientX - start}px)`;
+    const i = tabs.indexOf(tab);
+    const r = b.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    let to = -1;
+    if (tabs[i + 1] && cx > center(tabs[i + 1])) to = i + 1;
+    else if (tabs[i - 1] && cx < center(tabs[i - 1])) to = i - 1;
+    if (to < 0) return;
+    const before = b.offsetLeft;
+    flip([...$('#tabs').children].filter((n) => n !== b), () => {
+      tabs.splice(i, 1);
+      tabs.splice(to, 0, tab);
+      const left = tabs[to - 1];
+      const right = tabs[to + 1];
+      if (left?.group && left.group === right?.group) tab.group = left.group;
+      else if (!(tab.group && (left?.group === tab.group || right?.group === tab.group))) tab.group = null;
+      renderStrip();
+    });
+    start += b.offsetLeft - before;
+    b.style.transform = `translateX(${ev.clientX - start}px)`;
+  };
+  const up = () => {
+    removeEventListener('pointermove', move);
+    removeEventListener('pointerup', up);
+    removeEventListener('pointercancel', up);
+    if (!dragging) return;
+    b.classList.remove('dragging');
+    b.style.transform = '';
+    persist();
+  };
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', up);
+  addEventListener('pointercancel', up);
+}
+
 function newTab(url, { group = null, at = null, focus = true } = {}) {
-  const tab = { url: '', title: 'New tab', icon: '', frame: null, group: null };
-  tab.label = el('span', {}, tab.title);
-  tab.favicon = el('div', { class: 'dot' });
+  const tab = { url: '', title: 'New tab', iconSrc: '', frame: null, group: null };
+  tab.label = el('span', { class: 'title' }, tab.title);
+  tab.fav = el('span', { class: 'fav' });
   tab.button = el(
     'div',
     {
       class: 'tab enter',
-      onmousedown: (e) => e.button === 1 && (e.preventDefault(), closeTab(tab)),
-      onclick: () => select(tab),
+      role: 'tab',
+      onpointerdown: (e) => pressTab(e, tab),
+      onauxclick: (e) => e.button === 1 && e.preventDefault(),
       oncontextmenu: (e) => (e.preventDefault(), tabMenu(e, tab)),
     },
-    tab.favicon,
+    tab.fav,
     tab.label,
     el('button', { class: 'x', title: 'Close tab', onclick: (e) => (e.stopPropagation(), closeTab(tab)) }, icon(ICONS.close)),
   );
+  setIcon(tab);
   if (at != null) tabs.splice(at, 0, tab);
   else tabs.push(tab);
   if (group) {
@@ -284,25 +361,45 @@ function ensureFrame(tab) {
   const f = proxy.frame($('#views'));
   tab.frame = f;
   f.on('url', (u) => {
+    let host = '';
+    try {
+      host = new URL(u).host;
+    } catch {}
+    if (host !== tab.host) {
+      tab.host = host;
+      tab.iconSrc = '';
+      tab.triedIco = false;
+    }
     tab.url = u;
+    tab.button.title = `${tab.title}\n${host}`;
+    setIcon(tab);
     if (tab === active) $('#address').value = u;
     persist();
   });
   f.on('title', (t) => {
     tab.title = t || tab.url;
     tab.label.textContent = tab.title;
+    tab.button.title = `${tab.title}\n${tab.host || ''}`;
     if (tab === active) cloak.setReal(`${tab.title} · Tachyon`, tab.iconSrc);
   });
   f.on('icon', (src) => {
     tab.iconSrc = src;
     if (tab === active) cloak.setReal(`${tab.title} · Tachyon`, src);
-    const img = el('img', { src, alt: '' });
-    img.onerror = () => img.replaceWith(el('div', { class: 'dot' }));
-    tab.favicon.replaceWith(img);
-    tab.favicon = img;
+    setIcon(tab);
   });
   f.on('load', () => {
-    if (tab === active) progress(false);
+    setLoading(tab, false);
+    // No <link rel=icon>: try the site's /favicon.ico, as browsers do.
+    if (!tab.iconSrc && !tab.triedIco && tab.host) {
+      tab.triedIco = true;
+      try {
+        tab.iconSrc = proxy.encode(`${new URL(tab.url).origin}/favicon.ico`);
+        setIcon(tab);
+      } catch {}
+    }
+    try {
+      f.window.addEventListener('beforeunload', () => setLoading(tab, true));
+    } catch {}
     cloak.watch(f.window, f.iframe);
     pageMenus(tab);
     if (dev.isOpen && tab === active) dev.attach(tab);
@@ -317,7 +414,8 @@ function go(input, tab = active) {
   f.go(input);
   tab.url = f.url;
   select(tab);
-  progress(true);
+  setLoading(tab, true);
+  setIcon(tab);
   persist();
 }
 
@@ -326,6 +424,7 @@ function select(tab) {
   const g = groupOf(tab);
   if (g?.collapsed) g.collapsed = false;
   if (tab.button.isConnected) renderStrip();
+  progress(tab.button.classList.contains('loading'));
   for (const t of tabs) {
     t.button.classList.toggle('on', t === tab);
     t.frame?.iframe.classList.toggle('on', t === tab && !!t.url);
@@ -401,7 +500,7 @@ function pageMenus(tab) {
       ...(selection ? [{ label: 'Copy', keys: 'Ctrl C', action: () => copy(selection, 'Text') }, { label: `Search for “${selection.length > 24 ? selection.slice(0, 24) + '…' : selection}”`, action: () => newTab(selection, { focus: true }) }, '-'] : []),
       { label: 'Back', keys: 'Alt ←', action: () => tab.frame.back() },
       { label: 'Forward', keys: 'Alt →', action: () => tab.frame.forward() },
-      { label: 'Reload', keys: 'Ctrl R', action: () => (tab.frame.reload(), progress(true)) },
+      { label: 'Reload', keys: 'Ctrl R', action: () => (tab.frame.reload(), setLoading(tab, true)) },
       '-',
       { label: 'Copy page address', action: () => copy(tab.url, 'Address') },
       { label: 'Inspect', keys: 'Ctrl Shift E', action: () => { dev.selected = t.nodeType === 1 ? t : t.parentElement; dev.view = 'elements'; dev.open(tab); $('#devtools').classList.add('on'); } },
@@ -466,6 +565,8 @@ function focusInput() {
 
 function progress(on) {
   const p = $('#progress');
+  const running = p.classList.contains('run');
+  if (on === running) return;
   p.className = '';
   void p.offsetWidth;
   p.className = on ? 'run' : 'done';
@@ -515,18 +616,33 @@ function renderSettings(animate = false) {
     if (reconnect) reconnectSoon();
   };
   const seg = (k, options, opts) =>
-    el('div', { class: 'seg' }, ...options.map(([v, label]) => el('button', { class: settings[k] === v ? 'on' : '', onclick: () => set(k, v, opts) }, label)));
-  const toggle = (k) => el('button', { class: `toggle ${settings[k] ? 'on' : ''}`, role: 'switch', 'aria-checked': String(!!settings[k]), onclick: () => set(k, !settings[k]) });
+    el(
+      'div',
+      { class: 'seg', 'data-key': k },
+      ...options.map(([v, label]) => el('button', { class: settings[k] === v ? 'on' : '', onclick: (e) => (k === 'theme' ? themeTo(e, v) : set(k, v, opts)) }, label)),
+    );
+  const toggle = (k) => el('button', { class: `toggle ${settings[k] ? 'on' : ''}`, 'data-key': k, role: 'switch', 'aria-checked': String(!!settings[k]), onclick: () => set(k, !settings[k]) });
   const row = (label, desc, control) =>
-    el('div', { class: 'row' }, el('div', { class: 'what' }, el('div', { class: 'label' }, label), desc ? el('div', { class: 'desc' }, desc) : ''), control);
+    el('div', { class: 'row', 'data-key': label }, el('div', { class: 'what' }, el('div', { class: 'label' }, label), desc ? el('div', { class: 'desc' }, desc) : ''), control);
+  const themeTo = (e, v) => {
+    if (settings.theme === v) return;
+    const swap = () => set('theme', v);
+    if (!document.startViewTransition || settings.motion === 'reduced') return swap();
+    const r = Math.hypot(Math.max(e.clientX, innerWidth - e.clientX), Math.max(e.clientY, innerHeight - e.clientY));
+    document.documentElement.style.setProperty('--vt', `circle(0 at ${e.clientX}px ${e.clientY}px)`);
+    document.documentElement.style.setProperty('--vt-end', `circle(${r}px at ${e.clientX}px ${e.clientY}px)`);
+    document.startViewTransition(swap);
+  };
   const field = (k, type = 'text', placeholder = '') => {
-    const input = el('input', { type, placeholder, value: settings[k] ?? '', spellcheck: 'false' });
+    const input = el('input', { type, placeholder, value: settings[k] ?? '', spellcheck: 'false', 'data-key': k });
     input.addEventListener('change', () => set(k, input.value.trim(), { reconnect: true }));
     return input;
   };
 
   // Section list
-  $('#sections').replaceChildren(
+  const nav = el(
+    'nav',
+    {},
     el('div', { class: 'title' }, 'Settings'),
     ...SECTIONS.map(([id, name]) =>
       el(
@@ -543,6 +659,8 @@ function renderSettings(animate = false) {
       ),
     ),
   );
+  nav.id = 'sections';
+  morph($('#sections'), nav);
 
   // The section itself
   let rows = [];
@@ -624,11 +742,18 @@ function renderSettings(animate = false) {
   }
   const pane = el(
     'div',
-    { class: animate ? 'enter' : '' },
+    { class: animate ? 'enter' : '', 'data-key': section },
     el('header', {}, el('h2', {}, SECTIONS.find(([id]) => id === section)[1]), el('button', { class: 'icon', title: 'Close', onclick: closeSettings }, icon(ICONS.close))),
     ...rows,
   );
-  $('#pane').replaceChildren(pane);
+  rows.forEach((r, i) => r.style?.setProperty('--i', i));
+  const current = $('#pane').firstElementChild;
+  if (animate || !current) $('#pane').replaceChildren(pane);
+  else morph(current, pane);
+  requestAnimationFrame(() => {
+    for (const box of document.querySelectorAll('#settings .seg')) slideIndicator(box);
+    slideIndicator($('#sections'));
+  });
   if (section === 'connection' && proxy) refreshStatus();
 }
 
@@ -640,10 +765,10 @@ function setCloak(k, v) {
   cloak.apply();
   renderSettings();
 }
-const cloakToggle = (k) => el('button', { class: `toggle ${settings.cloak[k] ? 'on' : ''}`, role: 'switch', onclick: () => setCloak(k, !settings.cloak[k]) });
-const cloakSeg = (k, options) => el('div', { class: 'seg' }, ...options.map(([v, label]) => el('button', { class: settings.cloak[k] === v ? 'on' : '', onclick: () => setCloak(k, v) }, label)));
+const cloakToggle = (k) => el('button', { class: `toggle ${settings.cloak[k] ? 'on' : ''}`, 'data-key': `cloak.${k}`, role: 'switch', onclick: () => setCloak(k, !settings.cloak[k]) });
+const cloakSeg = (k, options) => el('div', { class: 'seg', 'data-key': `cloak.${k}` }, ...options.map(([v, label]) => el('button', { class: settings.cloak[k] === v ? 'on' : '', onclick: () => setCloak(k, v) }, label)));
 const cloakField = (k, placeholder = '') => {
-  const input = el('input', { type: 'text', placeholder, value: settings.cloak[k] ?? '', spellcheck: 'false' });
+  const input = el('input', { type: 'text', placeholder, value: settings.cloak[k] ?? '', spellcheck: 'false', 'data-key': `cloak.${k}` });
   input.addEventListener('change', () => setCloak(k, input.value.trim()));
   return input;
 };
@@ -805,65 +930,94 @@ function shortcutMenu(e, i) {
     { label: 'Open', action: () => go(sc.url) },
     { label: 'Open in new tab', action: () => newTab(sc.url) },
     '-',
-    {
-      label: 'Rename',
-      action: () => {
-        const name = prompt('Name', sc.title);
-        if (name?.trim()) ((sc.title = name.trim()), save(), renderShortcuts());
-      },
-    },
-    { label: 'Remove', action: () => ((settings.shortcuts = settings.shortcuts.filter((_, j) => j !== i)), save(), renderShortcuts()) },
+    { label: 'Edit', action: () => editShortcut(i) },
+    { label: 'Remove', action: () => removeShortcut(i) },
   ]);
 }
 
-// Shortcuts on the home screen
+// Shortcuts on the home screen: tiles, none until you add some.
 
+function shortcutIcon(url) {
+  try {
+    return proxy ? proxy.encode(`https://www.google.com/s2/favicons?domain=${new URL(url).hostname}&sz=64`) : '';
+  } catch {
+    return '';
+  }
+}
 function renderShortcuts() {
   const box = $('#shortcuts');
-  if (!settings.showShortcuts) return box.replaceChildren();
-  const favicon = (url) => {
-    try {
-      return proxy ? proxy.encode(`https://www.google.com/s2/favicons?domain=${new URL(url).hostname}&sz=64`) : '';
-    } catch {
-      return '';
-    }
-  };
-  const pills = settings.shortcuts.map((sc, i) =>
+  const list = settings.showShortcuts ? settings.shortcuts : [];
+  const tiles = list.map((sc, i) =>
     el(
       'div',
-      { class: 'shortcut', style: `--i:${i}`, oncontextmenu: (e) => shortcutMenu(e, i) },
+      { class: 'tile', 'data-key': sc.url, oncontextmenu: (e) => shortcutMenu(e, settings.shortcuts.indexOf(sc)) },
       el(
         'button',
-        { class: 'pill', title: sc.url, onclick: () => go(sc.url) },
-        el('span', { class: 'fav' }, (sc.title[0] || '?').toUpperCase(), el('img', { src: favicon(sc.url), alt: '', onerror: (e) => e.target.remove() })),
-        sc.title,
+        { class: 'tile-button', title: sc.url, onclick: () => go(sc.url) },
+        el('span', { class: 'tile-icon' }, el('span', { class: 'letter' }, (sc.title[0] || '?').toUpperCase()), el('img', { src: shortcutIcon(sc.url), alt: '', onload: (e) => e.target.classList.add('ok'), onerror: (e) => e.target.remove() })),
+        el('span', { class: 'tile-name' }, sc.title),
       ),
-      el('button', { class: 'remove', title: 'Remove', onclick: () => ((settings.shortcuts = settings.shortcuts.filter((_, j) => j !== i)), save(), renderShortcuts()) }, icon_('close')),
+      el('button', { class: 'tile-edit', title: 'Edit', onclick: () => editShortcut(settings.shortcuts.indexOf(sc)) }, icon(ICONS.edit)),
     ),
   );
-  const add = el('div', { class: 'shortcut', style: `--i:${pills.length}` }, el('button', { class: 'pill add', title: 'Add a shortcut', onclick: () => addShortcut(add) }, icon_('plus')));
-  box.replaceChildren(...pills, add);
+  const add = settings.showShortcuts
+    ? el('div', { class: 'tile add', 'data-key': '+' }, el('button', { class: 'tile-button', title: 'Add a shortcut', onclick: () => editShortcut(-1) }, el('span', { class: 'tile-icon' }, icon(ICONS.plus)), el('span', { class: 'tile-name' }, 'Add shortcut')))
+    : '';
+  const next = el('div', { id: 'shortcuts' }, ...tiles, add);
+  flip([...box.children], () => morph(box, next));
 }
-const icon_ = (name) => icon(ICONS[name]);
-function addShortcut(anchor) {
-  const input = el('input', { class: 'add-input', placeholder: 'Address, e.g. example.com', spellcheck: 'false' });
-  anchor.replaceChildren(input);
-  input.focus();
-  const done = () => renderShortcuts();
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') return done();
-    if (e.key !== 'Enter' || !input.value.trim()) return;
-    const url = proxy ? proxy.resolve(input.value) : input.value;
-    let title = input.value;
-    try {
-      title = new URL(url).hostname.replace(/^www\./, '').split('.')[0];
-      title = title[0].toUpperCase() + title.slice(1);
-    } catch {}
-    settings.shortcuts.push({ title, url });
-    save();
-    done();
+function removeShortcut(i) {
+  const sc = settings.shortcuts[i];
+  const tile = [...$('#shortcuts').children].find((t) => t.dataset.key === sc.url);
+  settings.shortcuts.splice(i, 1);
+  save();
+  if (!tile) return renderShortcuts();
+  tile.classList.add('leave');
+  setTimeout(renderShortcuts, 220);
+}
+function editShortcut(i) {
+  const sc = settings.shortcuts[i];
+  dialog((close) => {
+    const name = el('input', { placeholder: 'Name', value: sc?.title || '', spellcheck: 'false' });
+    const url = el('input', { placeholder: 'Address, e.g. example.com', value: sc?.url || '', spellcheck: 'false' });
+    const form = el(
+      'form',
+      { class: 'form' },
+      el('h3', {}, sc ? 'Edit shortcut' : 'Add shortcut'),
+      el('label', {}, el('span', {}, 'Name'), name),
+      el('label', {}, el('span', {}, 'Address'), url),
+      el(
+        'div',
+        { class: 'actions' },
+        sc ? el('button', { type: 'button', class: 'button danger', onclick: () => (close(), removeShortcut(i)) }, 'Remove') : '',
+        el('span', { class: 'spacer' }),
+        el('button', { type: 'button', class: 'button', onclick: close }, 'Cancel'),
+        el('button', { class: 'button primary' }, sc ? 'Save' : 'Add'),
+      ),
+    );
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!url.value.trim()) return url.focus();
+      const resolved = proxy ? proxy.resolve(url.value.trim()) : url.value.trim();
+      let title = name.value.trim();
+      if (!title) {
+        try {
+          title = new URL(resolved).hostname.replace(/^www\./, '').split('.')[0];
+          title = title[0].toUpperCase() + title.slice(1);
+        } catch {
+          title = url.value.trim();
+        }
+      }
+      if (settings.shortcuts.some((x, j) => x.url === resolved && j !== i)) return toast('That shortcut is already there');
+      if (sc) settings.shortcuts[i] = { title, url: resolved };
+      else settings.shortcuts.push({ title, url: resolved });
+      save();
+      close();
+      renderShortcuts();
+    });
+    setTimeout(() => (sc ? name : url).focus(), 60);
+    return form;
   });
-  input.addEventListener('blur', () => setTimeout(done, 100));
 }
 
 let reconnectTimer = 0;
@@ -886,7 +1040,13 @@ $('#search-icon').append(icon(ICONS.search));
 $('#new').onclick = () => newTab();
 $('#back').onclick = () => active?.frame?.back();
 $('#forward').onclick = () => active?.frame?.forward();
-$('#reload').onclick = () => (active?.frame?.reload(), progress(true));
+$('#reload').onclick = () => {
+  const b = $('#reload');
+  b.classList.remove('spin');
+  void b.offsetWidth;
+  b.classList.add('spin');
+  if (active?.frame) active.frame.reload(), setLoading(active, true);
+};
 $('#devtools').onclick = () => devtools();
 $('#gear').onclick = openSettings;
 $('#gear2').onclick = openSettings;
@@ -894,6 +1054,7 @@ $('#scrim').onclick = closeSettings;
 $('#home').addEventListener('contextmenu', homeMenu);
 $('#bg').addEventListener('contextmenu', homeMenu);
 $('#tabs').addEventListener('contextmenu', stripMenu);
+$('#tabs').addEventListener('wheel', (e) => e.deltaY && !e.deltaX && ($('#tabs').scrollLeft += e.deltaY), { passive: true });
 for (const input of [$('#search'), $('#address')]) {
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
@@ -915,7 +1076,7 @@ addEventListener('keydown', (e) => {
   else if (mod && e.key === 'w') (e.preventDefault(), closeTab(active));
   else if (mod && e.key === 'l') (e.preventDefault(), (active?.url ? $('#address') : $('#search')).focus());
   else if (mod && e.shiftKey && (e.key === 'E' || e.key === 'e')) (e.preventDefault(), devtools());
-  else if (mod && e.key === 'r' && active?.frame) (e.preventDefault(), active.frame.reload(), progress(true));
+  else if (mod && e.key === 'r' && active?.frame) (e.preventDefault(), active.frame.reload(), setLoading(active, true));
   else if (mod && e.key === 'Tab' && tabs.length > 1) {
     e.preventDefault();
     select(tabs[(tabs.indexOf(active) + (e.shiftKey ? -1 : 1) + tabs.length) % tabs.length]);
