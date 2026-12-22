@@ -202,3 +202,43 @@ export function comet(size = 24) {
   t.innerHTML = `<svg width="${size}" height="${size}" viewBox="-300 -124 424 331" fill="currentColor"><g transform="rotate(-25)"><path d="M0-92A92 92 0 0 1 0 92V70A70 70 0 0 0 0-70Z"/><path d="M6-92H0C-70-92-150-80-236-52C-160-62-80-70 0-70H6Z"/><path d="M6 92H0C-70 92-150 80-236 52C-160 62-80 70 0 70H6Z"/><path d="M-96-12A12 12 0 0 1-96 12C-162.5 12-238.5 3.6-286 0C-238.5-3.6-162.5-12-96-12Z"/><circle r="56"/></g></svg>`;
   return t.content.firstChild;
 }
+
+/** Sign in right where you are: a small form that creates an account or signs in. The app reopens
+ * itself once you are signed in (it listens to api.onChange). */
+export function signInForm(api, { title = 'Sign in', text = '', toast } = {}) {
+  let creating = false;
+  const heading = el('h2', {}, title);
+  const user = el('input', { class: 'field', placeholder: 'Username', autocomplete: 'username', spellcheck: 'false', autocapitalize: 'off' });
+  const pass = el('input', { class: 'field', type: 'password', placeholder: 'Password', autocomplete: 'current-password' });
+  const msg = el('div', { class: 'signin-msg' });
+  const go = el('button', { class: 'button primary' }, 'Sign in');
+  const swap = el('button', { type: 'button', class: 'signin-swap' });
+  const paint = () => {
+    go.textContent = creating ? 'Create account' : 'Sign in';
+    swap.replaceChildren(creating ? 'Have an account? ' : 'New here? ', el('span', {}, creating ? 'Sign in' : 'Create an account'));
+    pass.autocomplete = creating ? 'new-password' : 'current-password';
+    pass.placeholder = creating ? 'Password (8 or more characters)' : 'Password';
+    msg.textContent = '';
+  };
+  swap.onclick = () => ((creating = !creating), paint(), user.focus());
+  const form = el('form', { class: 'signin' }, heading, text ? el('p', {}, text) : '', user, pass, msg, go, swap);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!user.value.trim() || !pass.value) return (user.value.trim() ? pass : user).focus();
+    go.disabled = true;
+    msg.textContent = '';
+    try {
+      const p = creating ? await api.signup(user.value.trim(), pass.value) : await api.login(user.value.trim(), pass.value);
+      toast?.(creating ? `Welcome to Tachyon, ${p.name}` : `Welcome back, ${p.name}`);
+    } catch (err) {
+      msg.textContent = err.message;
+      form.classList.remove('shake');
+      void form.offsetWidth;
+      form.classList.add('shake');
+      go.disabled = false;
+    }
+  });
+  paint();
+  setTimeout(() => user.focus(), 80);
+  return el('div', { class: 'signin-wrap' }, form);
+}

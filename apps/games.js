@@ -2,7 +2,7 @@
 // in its own tab; the few that need cross-origin isolation open as a page of their own.
 
 import { el, icon, ICONS } from '../ui.js';
-import { empty, errorBox, media, spinner, swap } from './common.js';
+import { empty, errorBox, media, spinner, swap, signInForm } from './common.js';
 
 const GROUPS = [
   ['all', 'All'],
@@ -16,7 +16,7 @@ export async function mount(view, ctx, args) {
   const root = el('div', { class: 'app games' });
   view.append(root);
   if (!api.ready || !api.signedIn) {
-    root.append(empty('Sign in to play', api.ready ? 'The game library is part of your Tachyon account.' : 'Add an app server in Settings → Connection first.', ...(api.ready ? [el('button', { class: 'button primary', onclick: ctx.signIn }, 'Sign in')] : [])));
+    root.append(api.ready ? signInForm(api, { title: 'Games', text: 'Sign in to open your game library.', toast: ctx.toast }) : empty('No app server', 'Add one in Settings → Connection.'));
     const off = api.onChange(() => api.signedIn && (off(), ctx.openApp('games', args, { here: true })));
     return { destroy: off };
   }

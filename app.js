@@ -1281,12 +1281,10 @@ if (settings.cloak.autoBlank && !cloak.inBlank() && !params.has('blank')) {
   }
 }
 renderAccount();
-// The loading screen stays until the first tab is ready, or gives way to the lock screen.
+// Starting up: the home screen shows only the wordmark until the first tab is ready (or the lock
+// screen takes over); then everything else rises in.
 function hideSplash() {
-  const s = $('#splash');
-  if (!s || s.classList.contains('done')) return;
-  requestAnimationFrame(() => s.classList.add('done'));
-  setTimeout(() => s.remove(), 700);
+  document.body.classList.remove('booting');
 }
 if (settings.lock) hideSplash();
 await unlock();

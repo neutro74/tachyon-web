@@ -1,14 +1,14 @@
 // Chat: public rooms and direct messages, live. "@ai" in a message gets an answer from Tachyon AI.
 
 import { el, icon, ICONS, contextMenu, dialog } from '../ui.js';
-import { avatar, clock, empty, md, spinner, swap } from './common.js';
+import { avatar, clock, empty, md, spinner, swap, signInForm } from './common.js';
 
 export async function mount(view, ctx, args) {
   const { api, toast } = ctx;
   const root = el('div', { class: 'app chat' });
   view.append(root);
   if (!api.ready || !api.signedIn) {
-    root.append(empty('Sign in to chat', api.ready ? 'Talk with friends in rooms or direct messages.' : 'Add an app server in Settings → Connection first.', ...(api.ready ? [el('button', { class: 'button primary', onclick: ctx.signIn }, 'Sign in')] : [])));
+    root.append(api.ready ? signInForm(api, { title: 'Chat', text: 'Sign in to talk with friends in rooms and direct messages.', toast: ctx.toast }) : empty('No app server', 'Add one in Settings → Connection.'));
     const off = api.onChange(() => api.signedIn && (off(), ctx.openApp('chat', args, { here: true })));
     return { destroy: off };
   }

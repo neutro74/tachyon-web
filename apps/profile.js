@@ -1,7 +1,7 @@
 // Profile: sign in or create an account, then edit how you look to others and manage the account.
 
 import { el, icon, ICONS, dialog } from '../ui.js';
-import { avatar, empty, isImage, media, pickImage, swap } from './common.js';
+import { avatar, empty, isImage, media, pickImage, signInForm, swap } from './common.js';
 
 const ACCENTS = ['#7aa2ff', '#3ddc97', '#ffb21f', '#ff5d8f', '#b48cff', '#4fd8ff', '#ff6b6b', '#f2f0ea'];
 const BANNERS = ['#5b4bb7', '#1f7a9c', '#b0466a', '#2f8a5e', '#b8862a', '#3a3a4a'];
@@ -22,55 +22,7 @@ export function mount(view, ctx) {
   }
 
   function authCard() {
-    let mode = 'login';
-    const user = el('input', { class: 'field', placeholder: 'Username', autocomplete: 'username', spellcheck: 'false' });
-    const pass = el('input', { class: 'field', placeholder: 'Password', type: 'password', autocomplete: 'current-password' });
-    const msg = el('div', { class: 'auth-msg' });
-    const submit = el('button', { class: 'button primary' }, 'Sign in');
-    const seg = el(
-      'div',
-      { class: 'seg auth-seg' },
-      el('button', { type: 'button', class: 'on', onclick: () => setMode('login') }, 'Sign in'),
-      el('button', { type: 'button', onclick: () => setMode('signup') }, 'Create account'),
-    );
-    const form = el(
-      'form',
-      { class: 'auth-card' },
-      el('h2', {}, 'Your Tachyon account'),
-      el('p', { class: 'muted' }, 'Sync your settings, chat with friends, and use Tachyon AI.'),
-      seg,
-      user,
-      pass,
-      msg,
-      submit,
-    );
-    function setMode(m) {
-      mode = m;
-      seg.children[0].classList.toggle('on', m === 'login');
-      seg.children[1].classList.toggle('on', m === 'signup');
-      slide(seg);
-      submit.textContent = m === 'login' ? 'Sign in' : 'Create account';
-      pass.autocomplete = m === 'login' ? 'current-password' : 'new-password';
-      pass.placeholder = m === 'login' ? 'Password' : 'Password (8+ characters)';
-      msg.textContent = '';
-    }
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      submit.disabled = true;
-      msg.textContent = '';
-      try {
-        const p = mode === 'login' ? await api.login(user.value.trim(), pass.value) : await api.signup(user.value.trim(), pass.value);
-        toast(mode === 'login' ? `Welcome back, ${p.name}` : `Welcome to Tachyon, ${p.name}`);
-      } catch (err) {
-        msg.textContent = err.message;
-        form.classList.remove('shake');
-        void form.offsetWidth;
-        form.classList.add('shake');
-      }
-      submit.disabled = false;
-    });
-    requestAnimationFrame(() => (slide(seg), user.focus()));
-    return el('div', { class: 'auth-wrap' }, form);
+    return signInForm(api, { title: 'Your Tachyon account', text: 'Sync your settings, chat with friends, and use Tachyon AI.', toast });
   }
 
   function profilePage() {

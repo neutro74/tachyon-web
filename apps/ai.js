@@ -1,7 +1,7 @@
 // Tachyon AI: conversations that stream in, saved to your account.
 
 import { el, icon, ICONS } from '../ui.js';
-import { empty, md, setMd, swap, spinner } from './common.js';
+import { empty, md, setMd, swap, spinner, signInForm } from './common.js';
 
 const SUGGESTIONS = ['Explain how a tachyon would behave', 'Write a study plan for a chemistry test', 'Give me 5 fun facts about octopuses', 'Help me write an email asking for an extension'];
 
@@ -10,7 +10,7 @@ export async function mount(view, ctx, args) {
   const root = el('div', { class: 'app ai' });
   view.append(root);
   if (!api.ready || !api.signedIn) {
-    root.append(empty('Sign in to use Tachyon AI', api.ready ? 'AI is part of your Tachyon account.' : 'Add an app server in Settings → Connection first.', ...(api.ready ? [el('button', { class: 'button primary', onclick: ctx.signIn }, 'Sign in')] : [])));
+    root.append(api.ready ? signInForm(api, { title: 'Tachyon AI', text: 'Sign in to ask anything. Your chats are saved to your account.', toast: ctx.toast }) : empty('No app server', 'Add one in Settings → Connection.'));
     const off = api.onChange(() => api.signedIn && (off(), ctx.openApp('ai', args, { here: true })));
     return { destroy: off, navigate: () => {} };
   }

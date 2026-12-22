@@ -301,9 +301,9 @@ body.chrome #bar { transform: none; opacity: 1; }
   border: 0;
   background: #fff;
   opacity: 0;
-  transform: scale(0.985);
+  transform: translateY(10px);
   pointer-events: none;
-  transition: opacity var(--slow) var(--ease), transform var(--slow) var(--ease);
+  transition: opacity 280ms var(--ease), transform 380ms var(--ease);
 }
 #views > iframe.on { opacity: 1; transform: none; pointer-events: auto; }
 
@@ -317,7 +317,15 @@ body.chrome #bar { transform: none; opacity: 1; }
   gap: 34px;
   transition: opacity var(--slow) var(--ease), transform var(--slow) var(--ease);
 }
-#home.hidden { opacity: 0; transform: scale(0.97); pointer-events: none; }
+#home.hidden { opacity: 0; pointer-events: none; transition-duration: 160ms; }
+
+/* Starting up: only the wordmark, breathing, until Tachyon is ready */
+body.booting #searchbox, body.booting #shortcuts, body.booting #corner { opacity: 0; pointer-events: none; animation: none; }
+body.booting #bar { visibility: hidden; }
+body.booting #banner { animation: arrive 1.1s var(--ease) both, breathe 1.8s ease-in-out 1.1s infinite; }
+@keyframes breathe { 50% { opacity: 0.55; } }
+#corner { animation: rise 700ms 250ms var(--ease) both; }
+#shortcuts { animation: rise 800ms 320ms var(--ease) both; }
 body.chrome #home { padding-top: var(--bar-h, 88px); }
 #banner { width: 260px; color: var(--ink); animation: arrive 1.1s var(--ease) both, float 6s ease-in-out 1.1s infinite; }
 @keyframes arrive {
