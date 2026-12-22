@@ -2,14 +2,14 @@
 // (tachyon://<id>). A module exports mount(view, ctx, args) → { title?, destroy?(), back?(), forward?() }.
 
 export const APPS = [
-  { id: 'youtube', name: 'YouTube', color: '#ff4e45', icon: '<rect x="2" y="3.5" width="12" height="9" rx="2.6"/><path d="m6.8 6.2 3 1.8-3 1.8z" fill="currentColor"/>', load: () => import('./youtube.js') },
-  { id: 'music', name: 'Music', color: '#ff5d8f', icon: '<path d="M6 12.2V3.6l7-1.3v8.4"/><circle cx="4.4" cy="12.2" r="1.7"/><circle cx="11.4" cy="10.7" r="1.7"/>', load: () => import('./music.js') },
-  { id: 'ai', name: 'AI', color: '#b48cff', icon: '<path d="M8 2.2 9.4 6.6 13.8 8 9.4 9.4 8 13.8 6.6 9.4 2.2 8 6.6 6.6z"/>', load: () => import('./ai.js') },
-  { id: 'chat', name: 'Chat', color: '#3ddc97', icon: '<path d="M2.6 4.4a2 2 0 0 1 2-2h6.8a2 2 0 0 1 2 2v4.4a2 2 0 0 1-2 2H7.2l-3 2.6v-2.6h0a1.6 1.6 0 0 1-1.6-1.6z"/>', load: () => import('./chat.js') },
-  { id: 'html', name: 'HTML', color: '#ffb21f', icon: '<rect x="2" y="2.6" width="12" height="10.8" rx="2"/><path d="M2 5.6h12M6.4 8.4 5 9.8l1.4 1.4M9.6 8.4 11 9.8l-1.4 1.4"/>', load: () => import('./html.js') },
-  { id: 'code', name: 'Code', color: '#7aa2ff', icon: '<path d="m5.5 4.5-3.5 3.5 3.5 3.5M10.5 4.5l3.5 3.5-3.5 3.5M9 3 7 13"/>', load: () => import('./code.js') },
-  { id: 'notes', name: 'Notes', color: '#4fd8ff', icon: '<path d="M4 2.4h5.6L12.4 5.2v8.4H4z"/><path d="M9.4 2.4v3h3M6 8.2h4.4M6 10.6h3"/>', load: () => import('./notes.js') },
-  { id: 'profile', name: 'Profile', color: '#9aa0a6', icon: '<circle cx="8" cy="5.6" r="2.8"/><path d="M2.8 13.6c.8-2.6 2.8-3.8 5.2-3.8s4.4 1.2 5.2 3.8"/>', load: () => import('./profile.js') },
+  { id: 'youtube', name: 'YouTube', icon: '<rect x="2.5" y="5" width="19" height="14" rx="4.5"/><path d="M10.2 9.4v5.2l4.4-2.6z" fill="currentColor"/>', load: () => import('./youtube.js') },
+  { id: 'music', name: 'Music', icon: '<path d="M9 17.5V6.6l11-2.4v11"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="15.2" r="2.5"/>', load: () => import('./music.js') },
+  { id: 'ai', name: 'AI', icon: '<path d="M11 3.5c.6 4 2.5 5.9 6.5 6.5-4 .6-5.9 2.5-6.5 6.5-.6-4-2.5-5.9-6.5-6.5 4-.6 5.9-2.5 6.5-6.5z"/><path d="M18.2 15.4c.3 1.7 1 2.5 2.6 2.7-1.6.3-2.4 1-2.6 2.7-.3-1.7-1-2.4-2.7-2.7 1.7-.2 2.4-1 2.7-2.7z"/>', load: () => import('./ai.js') },
+  { id: 'chat', name: 'Chat', icon: '<path d="M20.5 11.6a8.1 8.1 0 0 1-11.7 7.3L4 20.3l1.4-4.5a8.1 8.1 0 1 1 15.1-4.2z"/>', load: () => import('./chat.js') },
+  { id: 'notes', name: 'Notes', icon: '<path d="M14.5 3.5H6.8A1.8 1.8 0 0 0 5 5.3v13.4a1.8 1.8 0 0 0 1.8 1.8h10.4a1.8 1.8 0 0 0 1.8-1.8V8z"/><path d="M14.5 3.5V8H19M8.5 12.5h7M8.5 16h4.5"/>', load: () => import('./notes.js') },
+  { id: 'code', name: 'Code', icon: '<rect x="3" y="4" width="18" height="16" rx="3.5"/><path d="m7.5 9.5 3 2.5-3 2.5M12.5 15h4"/>', load: () => import('./code.js') },
+  { id: 'html', name: 'HTML', icon: '<rect x="3" y="4" width="18" height="16" rx="3.5"/><path d="M3 8.5h18M10 12l-2 2.25 2 2.25M14 12l2 2.25-2 2.25"/>', load: () => import('./html.js') },
+  { id: 'profile', name: 'Profile', icon: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.8 20c1.2-3.6 3.9-5.4 7.2-5.4s6 1.8 7.2 5.4"/>', load: () => import('./profile.js') },
 ];
 
 export const appById = (id) => APPS.find((a) => a.id === id) || null;
@@ -19,4 +19,11 @@ export function parseAppUrl(url) {
   const m = String(url).match(/^tachyon:\/\/([a-z]+)\/?([^?#]*)(\?[^#]*)?/i);
   if (!m || !appById(m[1].toLowerCase())) return null;
   return { id: m[1].toLowerCase(), path: m[2] ? m[2].split('/').map(decodeURIComponent) : [], params: new URLSearchParams(m[3] || '') };
+}
+
+/** An app icon (drawn on a 24px grid). */
+export function appIcon(app, size = 20) {
+  const t = document.createElement('template');
+  t.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${app.icon}</svg>`;
+  return t.content.firstChild;
 }

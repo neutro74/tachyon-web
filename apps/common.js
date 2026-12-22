@@ -162,3 +162,10 @@ export function debounce(fn, ms) {
     t = setTimeout(() => fn(...a), ms);
   };
 }
+
+/** The Tachyon comet. */
+export function comet(size = 24) {
+  const t = document.createElement('template');
+  t.innerHTML = `<svg width="${size}" height="${size}" viewBox="-300 -124 424 331" fill="currentColor"><g transform="rotate(-25)"><path d="M0-92A92 92 0 0 1 0 92V70A70 70 0 0 0 0-70Z"/><path d="M6-92H0C-70-92-150-80-236-52C-160-62-80-70 0-70H6Z"/><path d="M6 92H0C-70 92-150 80-236 52C-160 62-80 70 0 70H6Z"/><path d="M-96-12A12 12 0 0 1-96 12C-162.5 12-238.5 3.6-286 0C-238.5-3.6-162.5-12-96-12Z"/><circle r="56"/></g></svg>`;
+  return t.content.firstChild;
+}

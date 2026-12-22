@@ -4,18 +4,8 @@ import { el, icon, ICONS, dialog } from '../ui.js';
 import { avatar, empty, imageFile, swap } from './common.js';
 
 const ACCENTS = ['#7aa2ff', '#3ddc97', '#ffb21f', '#ff5d8f', '#b48cff', '#4fd8ff', '#ff6b6b', '#f2f0ea'];
-const BANNERS = [
-  ['#3a2f6b', '#7a4fd8'],
-  ['#0f3b4f', '#2fa6c9'],
-  ['#4a1f2f', '#d8577a'],
-  ['#1d3b2a', '#3ddc97'],
-  ['#4a3510', '#ffb21f'],
-  ['#1b1b24', '#4a4a5e'],
-];
-const gradient = (banner) => {
-  const c = (banner || '').split(',').filter(Boolean);
-  return c.length ? `linear-gradient(120deg, ${c.join(', ')}${c.length === 1 ? `, ${c[0]}` : ''})` : 'linear-gradient(120deg, #23222e, #3a3950)';
-};
+const BANNERS = ['#5b4bb7', '#1f7a9c', '#b0466a', '#2f8a5e', '#b8862a', '#3a3a4a'];
+const bannerColor = (banner) => (banner || '').split(',')[0] || '#2d2c3a';
 
 export function mount(view, ctx) {
   const { api, toast } = ctx;
@@ -46,7 +36,6 @@ export function mount(view, ctx) {
     const form = el(
       'form',
       { class: 'auth-card' },
-      el('div', { class: 'auth-mark' }, icon(ICONS.sparkle)),
       el('h2', {}, 'Your Tachyon account'),
       el('p', { class: 'muted' }, 'Sync your settings, chat with friends, and use Tachyon AI.'),
       seg,
@@ -87,7 +76,7 @@ export function mount(view, ctx) {
   function profilePage() {
     const me = api.me;
     const draft = { name: me.name, pronouns: me.pronouns || '', status: me.status || '', bio: me.bio || '', accent: me.accent || '', banner: me.banner || '', avatar: me.avatar || '' };
-    const banner = el('div', { class: 'p-banner', style: `background:${gradient(draft.banner)}` });
+    const banner = el('div', { class: 'p-banner', style: `background:${bannerColor(draft.banner)}` });
     const face = el('button', { class: 'p-avatar', title: 'Change picture' }, avatar({ ...me, ...draft }, 104), el('span', { class: 'p-avatar-edit' }, icon(ICONS.edit)));
     const picker = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif', hidden: true });
     face.onclick = () => picker.click();
@@ -102,7 +91,7 @@ export function mount(view, ctx) {
     const status = el('div', { class: 'p-status' });
     const bio = el('div', { class: 'p-bio' });
     const paint = () => {
-      banner.style.background = gradient(draft.banner);
+      banner.style.background = bannerColor(draft.banner);
       face.firstChild.replaceWith(avatar({ ...me, ...draft }, 104));
       name.textContent = draft.name || me.username;
       handle.textContent = `@${me.username}${draft.pronouns ? ` · ${draft.pronouns}` : ''}`;
@@ -120,7 +109,7 @@ export function mount(view, ctx) {
       return el('label', { class: 'p-field' }, el('span', {}, label), f);
     };
     const accents = el('div', { class: 'swatches' }, ...ACCENTS.map((c) => el('button', { 'data-c': c, style: `background:${c}`, title: c, onclick: () => ((draft.accent = c), paint()) })));
-    const banners = el('div', { class: 'p-banners' }, ...BANNERS.map((b) => el('button', { 'data-b': b.join(','), style: `background:${gradient(b.join(','))}`, onclick: () => ((draft.banner = b.join(',')), paint()) })));
+    const banners = el('div', { class: 'p-banners' }, ...BANNERS.map((b) => el('button', { 'data-b': b, style: `background:${b}`, onclick: () => ((draft.banner = b), paint()) })));
     const save = el('button', { class: 'button primary' }, 'Save profile');
     save.onclick = async () => {
       save.disabled = true;

@@ -4,6 +4,7 @@
 
 import { el, icon, ICONS, dialog } from '../ui.js';
 import { empty, errorBox, spinner, swap } from './common.js';
+import { appById, appIcon } from './index.js';
 
 const I = {
   play: '<path d="M5 3.2v9.6L12.6 8z" fill="currentColor" stroke-linejoin="round"/>',
@@ -31,7 +32,7 @@ export function mount(view, ctx, args) {
   const engineBox = el('div', { class: 'music-engine', 'aria-hidden': 'true' });
   const bar = el('div', { class: 'music-bar' });
   root.append(
-    el('div', { class: 'app-top' }, el('h1', { class: 'music-logo' }, el('span', { class: 'music-disc' }), 'Music'), search, el('button', { class: 'chip', onclick: () => go({ view: 'library' }) }, 'Library'), el('button', { class: 'chip yt-ai', onclick: aiPlaylist }, icon(ICONS.sparkle), 'Make a playlist')),
+    el('div', { class: 'app-top' }, el('h1', { class: 'music-logo' }, appIcon(appById('music'), 20), 'Music'), search, el('button', { class: 'chip', onclick: () => go({ view: 'library' }) }, 'Library'), el('button', { class: 'chip ai', onclick: aiPlaylist }, icon(ICONS.sparkle), 'Make a playlist')),
     el('div', { class: 'music-mid' }, body, side),
     bar,
     engineBox,

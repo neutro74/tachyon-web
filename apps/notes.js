@@ -34,7 +34,7 @@ export async function mount(view, ctx, args) {
     el(
       'section',
       { class: 'notes-main' },
-      el('div', { class: 'notes-bar' }, modeSeg, saved, el('span', { class: 'spacer' }), el('button', { class: 'chip yt-ai', onclick: (e) => aiMenu(e) }, icon(ICONS.sparkle), 'AI')),
+      el('div', { class: 'notes-bar' }, modeSeg, saved, el('span', { class: 'spacer' }), el('button', { class: 'chip ai', onclick: (e) => aiMenu(e) }, icon(ICONS.sparkle), 'AI')),
       el('div', { class: 'notes-page' }, title, text, preview, suggestion),
     ),
   );

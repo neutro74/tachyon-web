@@ -132,7 +132,7 @@ export function mount(view, ctx, args) {
       const desc = el('div', { class: 'yt-desc collapsed' }, el('div', { class: 'yt-desc-meta' }, [v.views, v.relative || v.published].filter(Boolean).join(' · ')), el('div', { class: 'yt-desc-text' }, v.description));
       desc.onclick = () => desc.classList.remove('collapsed');
       const summary = el('div', { class: 'yt-summary', hidden: true });
-      const summarize = el('button', { class: 'chip yt-ai' }, icon(ICONS.sparkle), 'Summarize');
+      const summarize = el('button', { class: 'chip ai' }, icon(ICONS.sparkle), 'Summarize');
       summarize.onclick = async () => {
         if (!api.signedIn) return toast('Sign in to use Tachyon AI');
         summarize.disabled = true;

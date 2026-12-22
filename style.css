@@ -293,7 +293,7 @@ body.chrome #bar { transform: none; opacity: 1; }
 
 /* Views */
 #views { position: fixed; inset: 0; }
-#views iframe {
+#views > iframe {
   position: absolute;
   inset: var(--bar-h, 88px) 0 0 0;
   width: 100%;
@@ -305,7 +305,7 @@ body.chrome #bar { transform: none; opacity: 1; }
   pointer-events: none;
   transition: opacity var(--slow) var(--ease), transform var(--slow) var(--ease);
 }
-#views iframe.on { opacity: 1; transform: none; pointer-events: auto; }
+#views > iframe.on { opacity: 1; transform: none; pointer-events: auto; }
 
 /* Home */
 #home {

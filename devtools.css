@@ -30,9 +30,9 @@
   transition: transform var(--slow) var(--ease), visibility 0s linear var(--slow);
 }
 body.dev-open #dev { transform: none; visibility: visible; transition: transform var(--slow) var(--ease); }
-body.dev-open #views iframe { height: calc(100% - var(--bar-h, 88px) - var(--dev-h, 38vh)); }
+body.dev-open #views > iframe { height: calc(100% - var(--bar-h, 88px) - var(--dev-h, 38vh)); }
 body.dev-dragging, body.dev-dragging * { cursor: ns-resize !important; user-select: none; }
-body.dev-dragging #views iframe { pointer-events: none; transition: none; }
+body.dev-dragging #views > iframe { pointer-events: none; transition: none; }
 
 .dev-grip { position: absolute; top: 0; left: 0; right: 0; height: 8px; z-index: 1; cursor: ns-resize; }
 .dev-grip::after {

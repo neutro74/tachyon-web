@@ -3,7 +3,7 @@ import { $, el, icon, ICONS, contextMenu, closeMenu, toast, morph, flip, slideIn
 import { DevTools } from './devtools.js';
 import { Cloak, CLOAK_DEFAULTS, PRESETS } from './cloak.js';
 import { Api } from './api.js';
-import { APPS, appById, parseAppUrl } from './apps/index.js';
+import { APPS, appById, appIcon, parseAppUrl } from './apps/index.js';
 import { avatar, errorBox, spinner } from './apps/common.js';
 
 // Settings
@@ -267,12 +267,7 @@ function renameGroup(g) {
 function setIcon(tab) {
   const fav = tab.fav;
   if (!tab.url) return fav.replaceChildren(mark());
-  if (tab.app) {
-    const app = appById(tab.app.id);
-    const svg = icon(app.icon);
-    svg.style.color = app.color;
-    return fav.replaceChildren(svg);
-  }
+  if (tab.app) return fav.replaceChildren(appIcon(appById(tab.app.id), 15));
   if (!tab.iconSrc) return fav.replaceChildren(icon(ICONS.globe));
   if (fav.querySelector('img')?.getAttribute('src') === tab.iconSrc) return;
   const img = el('img', { src: tab.iconSrc, alt: '', class: 'fade' });
@@ -553,21 +548,22 @@ function toggleLauncher(anchor) {
     el(
       'button',
       { class: 'launcher-account', onclick: () => openHere('tachyon://profile') },
-      me ? avatar(me, 38) : el('span', { class: 'avatar', style: '--s:38px' }, icon(ICONS.grid)),
-      el('span', { class: 'who' }, el('span', { class: 'name' }, me ? me.name : 'Sign in'), el('span', { class: 'sub' }, me ? me.status || `@${me.username}` : api.ready ? 'Sync settings, chat and use AI' : 'Add an app server in Settings')),
+      me ? avatar(me, 40) : el('span', { class: 'avatar launcher-anon', style: '--s:40px' }, appIcon(appById('profile'), 20)),
+      el('span', { class: 'who' }, el('span', { class: 'name' }, me ? me.name : 'Sign in'), el('span', { class: 'sub' }, me ? me.status || `@${me.username}` : api.ready ? 'Sync, chat and AI' : 'No app server set')),
+      icon(ICONS.forward),
     ),
     el(
       'div',
       { class: 'launcher-grid' },
       ...APPS.filter((a) => a.id !== 'profile').map((a, i) =>
-        el('button', { class: 'launcher-app', style: `--c:${a.color};--i:${i}`, onclick: () => openHere(`tachyon://${a.id}`) }, el('span', { class: 'app-icon' }, icon(a.icon)), el('span', {}, a.name)),
+        el('button', { class: 'launcher-app', style: `--i:${i}`, onclick: () => openHere(`tachyon://${a.id}`) }, el('span', { class: 'app-icon' }, appIcon(a, 22)), el('span', { class: 'app-name' }, a.name)),
       ),
     ),
     el(
       'div',
       { class: 'launcher-foot' },
-      el('button', { class: 'menu-item', onclick: () => (closeLauncher(), openSettings()) }, icon(ICONS.gear), el('span', { class: 'menu-label' }, 'Settings')),
-      me ? el('button', { class: 'menu-item', onclick: async () => (closeLauncher(), await api.logout(), toast('Signed out')) }, icon(ICONS.arrow), el('span', { class: 'menu-label' }, 'Sign out')) : '',
+      el('button', { class: 'launcher-row', onclick: () => (closeLauncher(), openSettings()) }, icon(ICONS.gear), el('span', {}, 'Settings'), el('span', { class: 'keys' }, el('kbd', {}, 'Alt'), el('kbd', {}, ','))),
+      me ? el('button', { class: 'launcher-row', onclick: async () => (closeLauncher(), await api.logout(), toast('Signed out')) }, icon('<path d="M9.5 3.5H4.5v9h5M7.5 8h7M12 5.5 14.5 8 12 10.5"/>'), el('span', {}, 'Sign out')) : '',
     ),
   );
   document.body.append(panel);
@@ -590,7 +586,7 @@ function renderAccount() {
   for (const b of [$('#apps'), $('#apps2')]) {
     if (!b) continue;
     b.replaceChildren(api.me ? avatar(api.me, 22) : icon(ICONS.grid));
-    b.title = api.me ? `${api.me.name} · Apps` : 'Apps (Alt+A)';
+    b.title = api.me ? `${api.me.name} · Menu (Alt+A)` : 'Menu (Alt+A)';
   }
 }
 
@@ -912,6 +908,8 @@ function renderSettings(animate = false) {
       ['Forward', 'Alt →'],
       ['Reload', 'Ctrl R'],
       ['Dev tools', 'Ctrl Shift E'],
+      ['Menu', 'Alt A'],
+      ['Settings', 'Alt ,'],
       ['Search', '/'],
     ];
     const banner = $('#banner').cloneNode(true);
@@ -1216,7 +1214,7 @@ function reconnectSoon() {
 
 // Wiring
 
-for (const [id, name] of [['#new', 'plus'], ['#back', 'back'], ['#forward', 'forward'], ['#reload', 'reload'], ['#devtools', 'code'], ['#gear', 'gear'], ['#gear2', 'gear']]) {
+for (const [id, name] of [['#new', 'plus'], ['#back', 'back'], ['#forward', 'forward'], ['#reload', 'reload'], ['#devtools', 'code']]) {
   $(id).append(icon(ICONS[name]));
 }
 $('#search-icon').append(icon(ICONS.search));
@@ -1234,8 +1232,6 @@ $('#reload').onclick = () => {
   else if (active?.frame) active.frame.reload(), setLoading(active, true);
 };
 $('#devtools').onclick = () => devtools();
-$('#gear').onclick = openSettings;
-$('#gear2').onclick = openSettings;
 $('#scrim').onclick = closeSettings;
 $('#home').addEventListener('contextmenu', homeMenu);
 $('#bg').addEventListener('contextmenu', homeMenu);
@@ -1269,6 +1265,7 @@ addEventListener('keydown', (e) => {
   } else if (e.altKey && e.key === 'ArrowLeft') active?.frame?.back();
   else if (e.altKey && e.key === 'ArrowRight') active?.frame?.forward();
   else if (alt && e.code === 'KeyA') (e.preventDefault(), toggleLauncher(active?.url ? $('#apps') : $('#apps2')));
+  else if (alt && e.code === 'Comma') (e.preventDefault(), closeLauncher(), openSettings());
   else if (e.key === 'Escape') (closeSettings(), closeLauncher());
   else if (e.key === '/' && !active?.url && document.activeElement?.tagName !== 'INPUT') (e.preventDefault(), $('#search').focus());
 });
@@ -1283,6 +1280,14 @@ if (settings.cloak.autoBlank && !cloak.inBlank() && !params.has('blank')) {
   }
 }
 renderAccount();
+// The loading screen stays until the first tab is ready, or gives way to the lock screen.
+function hideSplash() {
+  const s = $('#splash');
+  if (!s || s.classList.contains('done')) return;
+  requestAnimationFrame(() => s.classList.add('done'));
+  setTimeout(() => s.remove(), 700);
+}
+if (settings.lock) hideSplash();
 await unlock();
 await connect();
 if (api.signedIn) api.refresh().then(pullSettings);
@@ -1295,3 +1300,4 @@ const start = params.get('url');
 if (start) newTab(start);
 else if (saved.length && proxy) saved.forEach((t) => newTab(t.url, { group: groups.find((g) => g.id === t.group) || null }));
 else newTab();
+hideSplash();

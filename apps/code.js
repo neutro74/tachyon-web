@@ -47,11 +47,10 @@ export async function mount(view, ctx) {
     el(
       'div',
       { class: 'app-top' },
-      el('h1', {}, 'Code'),
       seg,
       el('span', { class: 'spacer' }),
-      el('button', { class: 'chip yt-ai', onclick: () => ai('fix') }, icon(ICONS.sparkle), 'Fix'),
-      el('button', { class: 'chip yt-ai', onclick: () => ai('explain') }, icon(ICONS.sparkle), 'Explain'),
+      el('button', { class: 'chip ai', onclick: () => ai('fix') }, icon(ICONS.sparkle), 'Fix'),
+      el('button', { class: 'chip ai', onclick: () => ai('explain') }, icon(ICONS.sparkle), 'Explain'),
       runBtn,
     ),
     el('div', { class: 'code-split' }, el('div', { class: 'code-ed' }, ed.el), el('div', { class: 'code-right' }, el('div', { class: 'code-out-head' }, el('span', {}, 'Output'), status, el('button', { class: 'chip', onclick: () => out.replaceChildren() }, 'Clear')), out, explain)),

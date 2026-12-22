@@ -5,11 +5,40 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tachyon</title>
 <link rel="icon" href="logo.svg">
+<script>try{var s=JSON.parse(localStorage.getItem('tachyon:settings')||'{}'),t=s.theme==='system'?(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'):s.theme;if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<style>
+  #splash { position: fixed; inset: 0; z-index: 2147483600; display: grid; place-items: center; background: #0d0c12; color: #f2f0ea; transition: opacity 520ms cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s 520ms; }
+  [data-theme='light'] #splash { background: #f4f2ec; color: #16131f; }
+  #splash.done { opacity: 0; visibility: hidden; }
+  #splash.done .splash-box { transform: scale(1.06); filter: blur(6px); }
+  .splash-box { display: grid; justify-items: center; gap: 30px; transition: transform 520ms cubic-bezier(0.2, 0.8, 0.2, 1), filter 520ms; }
+  .splash-mark { width: 92px; overflow: visible; }
+  .splash-mark .head { animation: splash-in 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both; transform-origin: 0 0; }
+  .splash-mark .tail { animation: splash-tail 1600ms cubic-bezier(0.2, 0.8, 0.2, 1) infinite; transform-box: fill-box; transform-origin: right center; }
+  .splash-mark .tail:nth-child(2) { animation-delay: 120ms; }
+  .splash-mark .tail:nth-child(3) { animation-delay: 240ms; }
+  @keyframes splash-in { from { opacity: 0; transform: translate(-60px, 26px) scale(0.8); } }
+  @keyframes splash-tail { 0% { opacity: 0; transform: scaleX(0.2); } 40% { opacity: 1; transform: scaleX(1); } 100% { opacity: 0; transform: scaleX(1.15) translateX(-12px); } }
+  .splash-track { width: 120px; height: 3px; border-radius: 2px; background: color-mix(in oklab, currentColor 12%, transparent); overflow: hidden; }
+  .splash-track i { display: block; width: 40%; height: 100%; border-radius: inherit; background: currentColor; animation: splash-sweep 1.2s cubic-bezier(0.45, 0, 0.2, 1) infinite; }
+  @keyframes splash-sweep { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+  @media (prefers-reduced-motion: reduce) { .splash-mark .head, .splash-mark .tail, .splash-track i { animation: none; } }
+</style>
+
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="devtools.css">
 <link rel="stylesheet" href="apps.css">
 </head>
 <body>
+<div id="splash" role="status" aria-label="Loading Tachyon">
+  <div class="splash-box">
+    <svg class="splash-mark" viewBox="-300 -124 424 331" fill="currentColor"><g transform="rotate(-25)">
+      <g class="head"><path d="M 0,-92 A 92 92 0 0 1 0,92 L 0,70 A 70 70 0 0 0 0,-70 Z"/><circle r="56"/></g>
+      <g><path class="tail" d="M 6,-92 L 0,-92 C -70,-92 -150,-80 -236,-52 C -160,-62 -80,-70 0,-70 L 6,-70 Z"/><path class="tail" d="M -96,-12 A 12 12 0 0 1 -96,12 C -162.5,12 -238.5,3.6 -286,0 C -238.5,-3.6 -162.5,-12 -96,-12 Z"/><path class="tail" d="M 6,92 L 0,92 C -70,92 -150,80 -236,52 C -160,62 -80,70 0,70 L 6,70 Z"/></g>
+    </g></svg>
+    <div class="splash-track"><i></i></div>
+  </div>
+</div>
 <canvas id="bg"></canvas>
 
 <div id="views"></div>
@@ -31,8 +60,7 @@
 </main>
 
 <div id="corner">
-  <button id="apps2" class="icon" title="Apps (Alt+A)"></button>
-  <button id="gear2" class="icon" title="Settings"></button>
+  <button id="apps2" class="icon" title="Menu (Alt+A)"></button>
 </div>
 
 <header id="bar">
@@ -43,8 +71,7 @@
     <button id="reload" class="icon" title="Reload (Ctrl+R)"></button>
     <input id="address" autocomplete="off" spellcheck="false" placeholder="Search or enter address">
     <button id="devtools" class="icon" title="Dev tools (Ctrl+Shift+E)"></button>
-    <button id="apps" class="icon" title="Apps (Alt+A)"></button>
-    <button id="gear" class="icon" title="Settings"></button>
+    <button id="apps" class="icon" title="Menu (Alt+A)"></button>
   </div>
   <div id="progress"></div>
 </header>
