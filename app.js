@@ -37,6 +37,8 @@ const DEFAULTS = {
 };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('tachyon:settings') || '{}') };
 if (settings.background === 'aurora') settings.background = 'ocean'; // Aurora was removed
+// A blank connection setting (saved before this build knew its servers) takes the built-in one.
+for (const k of ['relay', 'key', 'server']) if (!settings[k] && DEFAULTS[k]) settings[k] = DEFAULTS[k];
 settings.cloak = { ...CLOAK_DEFAULTS, ...(settings.cloak || {}) };
 
 const cloak = new Cloak({
