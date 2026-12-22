@@ -287,7 +287,7 @@ export function mount(view, ctx, args) {
     frame?.destroy();
     frame = ctx.proxy.frame(engineBox);
     frame.on('load', attach);
-    frame.go(url);
+    frame.go(url, { referrer: `${location.origin}/` });
     mediaSession();
   }
   let attachTimer = 0;

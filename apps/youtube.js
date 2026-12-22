@@ -124,7 +124,7 @@ export function mount(view, ctx, args) {
       player = ctx.proxy.frame(stage);
       player.iframe.classList.add('yt-frame');
       player.on('load', () => stage.querySelector('.app-loading')?.remove());
-      player.go(`https://www.youtube.com/embed/${id}?autoplay=1&rel=0&modestbranding=1&playsinline=1`);
+      player.go(`https://www.youtube.com/embed/${id}?autoplay=1&rel=0&modestbranding=1&playsinline=1`, { referrer: `${location.origin}/` });
     } else stage.replaceChildren(empty('Not connected', 'Videos play through your relay.'));
     try {
       const v = await api.get(`/api/yt/video/${id}`, { signal: busy.signal });

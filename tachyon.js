@@ -918,10 +918,12 @@
     url = "";
     title = "";
     icon = "";
-    go(input) {
+    go(input, { referrer } = {}) {
       const url = this.proxy.resolve(input);
       this.set("url", url);
-      this.iframe.src = this.proxy.encode(url);
+      const src = this.proxy.encode(url);
+      if (!referrer) this.iframe.src = src;
+      else this.proxy.referNext(url, referrer).finally(() => this.iframe.src = src);
       return this;
     }
     back() {
@@ -1039,6 +1041,10 @@
       for (const f of [...this.frames]) f.destroy();
       this.transport?.close();
       await this.registration.unregister();
+    }
+    referNext(url, referrer) {
+      return this.ask({ type: "nav-referrer", url: new URL(url).href, referrer }).catch(() => {
+      });
     }
     ask(msg) {
       const sw = this.registration.active;
@@ -2995,6 +3001,7 @@
     return rewriter2 ??= initRewriter(decodeBase64(wasmBase64()), prefix);
   }
   var topNavs = new Map();
+  var navReferrers = new Map();
   function startServiceWorker() {
     scope = new URL(self.registration.scope);
     prefix = scope.pathname;
@@ -3039,6 +3046,17 @@
         case "status":
           reply({ mode: transport2.mode, setting: modeSetting, relay: relayUrl });
           break;
+        case "nav-referrer": {
+          const u = safeURL(String(m2.url));
+          const r = safeURL(String(m2.referrer));
+          if (u && r) {
+            const now = Date.now();
+            for (const [k, v] of navReferrers) if (now - v.t > 3e4) navReferrers.delete(k);
+            navReferrers.set(u.href, { referrer: r.href, t: now });
+          }
+          reply(true);
+          break;
+        }
         case "top-nav":
           if (typeof m2.url === "string") {
             const now = Date.now();
@@ -3148,7 +3166,12 @@
       laxAllowed: navigate && topLevel && (method2 === "GET" || method2 === "HEAD"),
       script: false
     });
-    const decoded = req.referrer ? codec.decode(req.referrer) : null;
+    let decoded = req.referrer ? codec.decode(req.referrer) : null;
+    const asked = !decoded && navigate ? navReferrers.get(target.href) : void 0;
+    if (asked) {
+      navReferrers.delete(target.href);
+      decoded = asked.referrer;
+    }
     const referrer = decoded ? safeURL(decoded) : null;
     const headers = requestHeaders(req, {
       target,
