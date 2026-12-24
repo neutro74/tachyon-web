@@ -2,7 +2,7 @@
 // in its own tab; the few that need cross-origin isolation open as a page of their own.
 
 import { el, icon, ICONS } from '../ui.js';
-import { empty, errorBox, media, spinner, swap, signInForm } from './common.js';
+import { empty, errorBox, media, setImg, spinner, swap, signInForm } from './common.js';
 
 const GROUPS = [
   ['all', 'All'],
@@ -48,7 +48,7 @@ export async function mount(view, ctx, args) {
               el(
                 'button',
                 { class: 'g-card', style: `--i:${i}`, onclick: () => play(g), title: g.about },
-                el('span', { class: 'g-art' }, g.cover ? el('img', { src: media(g.cover), alt: '', loading: 'lazy', onload: (e) => e.target.classList.add('ok') }) : el('span', { class: 'g-letter' }, g.title[0])),
+                el('span', { class: 'g-art' }, g.cover ? setImg(el('img', { alt: '', loading: 'lazy', onload: (e) => e.target.classList.add('ok') }), g.cover) : el('span', { class: 'g-letter' }, g.title[0])),
                 el('span', { class: 'g-title' }, g.title),
                 el('span', { class: 'g-sub' }, [g.port || g.kind, g.year].filter(Boolean).join(' · ')),
               ),
@@ -72,8 +72,17 @@ export async function mount(view, ctx, args) {
     ctx.setPath(g.id);
     top.hidden = true;
     const stage = el('div', { class: 'g-stage' });
-    frame = el('iframe', { class: 'g-frame', src: media(g.play), allow: 'autoplay; fullscreen; gamepad; clipboard-read; clipboard-write; pointer-lock; screen-wake-lock', allowfullscreen: '' });
-    stage.append(frame);
+    // Where the network blocks the app server (school filters), the game comes through Tachyon's proxy.
+    if (api.mode === 'socket' && ctx.proxy) {
+      const pf = ctx.proxy.frame(stage);
+      pf.iframe.classList.add('g-frame');
+      pf.go(media(g.play));
+      frame = pf.iframe;
+      frame.destroyProxied = () => pf.destroy();
+    } else {
+      frame = el('iframe', { class: 'g-frame', src: media(g.play), allow: 'autoplay; fullscreen; gamepad; clipboard-read; clipboard-write; pointer-lock; screen-wake-lock', allowfullscreen: '' });
+      stage.append(frame);
+    }
     swap(
       body,
       el(
@@ -116,6 +125,6 @@ export async function mount(view, ctx, args) {
       const g = a.path?.[0] && library.find((x) => x.id === a.path[0]);
       if (g) show(g);
     },
-    destroy: () => frame?.remove(),
+    destroy: () => (frame?.destroyProxied ? frame.destroyProxied() : frame?.remove()),
   };
 }

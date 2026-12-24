@@ -111,6 +111,23 @@ export function codeFrom(text, lang) {
 let mediaBase = '';
 export const setMediaBase = (base) => (mediaBase = (base || '').replace(/\/$/, ''));
 export const media = (u) => (u && u.startsWith('/') && !u.startsWith('//') ? mediaBase + u : u || '');
+// Where the network blocks ordinary requests to the app server, its images come over the API socket
+// (api.fetch) and are shown from blob: URLs instead.
+let mediaApi = null;
+const mediaCache = new Map();
+export const setMediaApi = (api) => (mediaApi = api);
+/** Set an <img>'s src to an app-server image, by whichever way works on this network. */
+export function setImg(img, u) {
+  if (!(mediaApi?.mode === 'socket' && u && u.startsWith('/') && !u.startsWith('//'))) return (img.src = media(u)), img;
+  if (!mediaCache.has(u)) mediaCache.set(u, mediaApi.fetch(u).then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => URL.createObjectURL(b)));
+  mediaCache.get(u).then((src) => (img.src = src), () => img.dispatchEvent(new Event('error')));
+  return img;
+}
+export async function mediaUrl(u) {
+  if (!(mediaApi?.mode === 'socket' && u && u.startsWith('/') && !u.startsWith('//'))) return media(u);
+  const img = setImg(new Image(), u);
+  return new Promise((resolve) => ((img.onload = () => resolve(img.src)), (img.onerror = () => resolve(''))));
+}
 export const isImage = (u) => !!u && (u.startsWith('data:image/') || u.startsWith('/api/media/'));
 
 /** Reads an image file as a data: URL. GIFs stay as they are (animated); others are scaled to fit
@@ -143,7 +160,7 @@ export async function pickImage(file, { maxW, maxH, limit }) {
 export function avatar(profile, size = 32) {
   const name = profile?.name || profile?.username || '?';
   const box = el('span', { class: 'avatar', style: `--s:${size}px;${profile?.accent ? `--a:${profile.accent}` : ''}`, title: name });
-  if (profile?.avatar) box.append(el('img', { src: media(profile.avatar), alt: '' }));
+  if (profile?.avatar) box.append(setImg(el('img', { alt: '' }), profile.avatar));
   else box.append(name[0].toUpperCase());
   return box;
 }

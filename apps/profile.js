@@ -1,7 +1,7 @@
 // Profile: sign in or create an account, then edit how you look to others and manage the account.
 
 import { el, icon, ICONS, dialog } from '../ui.js';
-import { avatar, empty, isImage, media, pickImage, signInForm, swap } from './common.js';
+import { avatar, empty, isImage, media, mediaUrl, pickImage, signInForm, swap } from './common.js';
 
 const ACCENTS = ['#7aa2ff', '#3ddc97', '#ffb21f', '#ff5d8f', '#b48cff', '#4fd8ff', '#ff6b6b', '#f2f0ea'];
 const BANNERS = ['#5b4bb7', '#1f7a9c', '#b0466a', '#2f8a5e', '#b8862a', '#3a3a4a'];
@@ -57,6 +57,7 @@ export function mount(view, ctx) {
     const bio = el('div', { class: 'p-bio' });
     const paint = () => {
       banner.style.background = bannerStyle(draft.banner);
+      if (isImage(draft.banner) && draft.banner.startsWith('/')) mediaUrl(draft.banner).then((src) => src && (banner.style.background = `center / cover no-repeat url("${src}")`));
       removeAvatar.hidden = !draft.avatar;
       removeBanner.hidden = !isImage(draft.banner);
       face.firstChild.replaceWith(avatar({ ...me, ...draft }, 104));

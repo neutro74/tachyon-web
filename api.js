@@ -6,6 +6,88 @@ export class Api {
     this.token = localStorage.getItem('tachyon:token') || '';
     this.me = JSON.parse(localStorage.getItem('tachyon:me') || 'null');
     this.listeners = new Set();
+    // Where ordinary requests to the server are blocked, everything goes over one WebSocket instead.
+    this.mode = localStorage.getItem('tachyon:api-mode') === 'socket' ? 'socket' : 'http';
+    this.calls = new Map();
+    this.seq = 0;
+  }
+
+  /** fetch() to the app server. Some networks (school filters) send ordinary requests to a block page
+   * but can't touch WebSockets; there the same requests travel over one socket (server/wsapi.mjs),
+   * answered by the same handlers. */
+  async fetch(path, init = {}) {
+    if (this.mode !== 'socket') {
+      try {
+        return await fetch(this.base + path, init);
+      } catch (e) {
+        if (e.name === 'AbortError') throw e;
+        this.mode = 'socket';
+        localStorage.setItem('tachyon:api-mode', 'socket');
+      }
+    }
+    return this.socketFetch(path, init);
+  }
+  socket() {
+    if (this.ws && this.ws.readyState <= 1) return this.wsOpen;
+    const ws = (this.ws = new WebSocket(`${this.base.replace(/^http/, 'ws')}/api/ws`));
+    this.wsOpen = new Promise((resolve, reject) => {
+      ws.onopen = () => resolve();
+      ws.onerror = () => reject(new TypeError('Could not reach the app server'));
+    });
+    ws.onmessage = (ev) => {
+      const m = JSON.parse(ev.data);
+      const c = this.calls.get(m.i);
+      if (!c) return;
+      if (m.s) c.head(m);
+      if (m.d) {
+        const bin = atob(m.d);
+        const bytes = new Uint8Array(bin.length);
+        for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
+        try {
+          c.ctrl.enqueue(bytes);
+        } catch {}
+      }
+      if (m.e) {
+        this.calls.delete(m.i);
+        try {
+          c.ctrl.close();
+        } catch {}
+      }
+    };
+    ws.onclose = () => {
+      for (const c of this.calls.values()) c.fail(new TypeError('The connection to the app server dropped'));
+      this.calls.clear();
+    };
+    return this.wsOpen;
+  }
+  async socketFetch(path, { method = 'GET', headers = {}, body, signal } = {}) {
+    await this.socket();
+    const i = ++this.seq;
+    let b;
+    if (body != null) {
+      const bytes = typeof body === 'string' ? new TextEncoder().encode(body) : new Uint8Array(await new Response(body).arrayBuffer());
+      let bin = '';
+      for (let k = 0; k < bytes.length; k += 0x8000) bin += String.fromCharCode(...bytes.subarray(k, k + 0x8000));
+      b = btoa(bin);
+    }
+    const call = {};
+    const stream = new ReadableStream({
+      start: (ctrl) => (call.ctrl = ctrl),
+      cancel: () => (this.calls.delete(i), this.ws?.send(JSON.stringify({ i, x: 1 }))),
+    });
+    const head = new Promise((resolve, reject) => {
+      call.head = resolve;
+      call.fail = (e) => (reject(e), call.ctrl.error(e));
+    });
+    this.calls.set(i, call);
+    signal?.addEventListener('abort', () => {
+      this.calls.delete(i);
+      this.ws?.send(JSON.stringify({ i, x: 1 }));
+      call.fail(new DOMException('Aborted', 'AbortError'));
+    });
+    this.ws.send(JSON.stringify({ i, m: method, p: path, h: headers, b }));
+    const h = await head;
+    return new Response(stream, { status: h.s, headers: h.h });
   }
 
   get ready() {
@@ -36,7 +118,7 @@ export class Api {
     if (body !== undefined) headers['content-type'] = 'application/json';
     let r;
     try {
-      r = await fetch(this.base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal });
+      r = await this.fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal });
     } catch (e) {
       if (e.name === 'AbortError') throw e;
       throw new Error('Could not reach the app server');
@@ -114,7 +196,7 @@ export class Api {
   /** Streams an answer: calls onText with the whole text so far. Resolves with the final text. */
   async stream(task, messages, { context, onText, signal } = {}) {
     if (!this.signedIn) throw new Error('Sign in to use Tachyon AI');
-    const r = await fetch(`${this.base}/api/ai/stream`, {
+    const r = await this.fetch('/api/ai/stream', {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${this.token}` },
       body: JSON.stringify({ task, messages, context }),
