@@ -554,3 +554,45 @@ textarea.field { height: auto; padding: 10px 13px; resize: vertical; font: inher
 .signin-swap { justify-self: center; margin-top: 6px; font-size: 13px; color: var(--muted); }
 .signin-swap span { color: var(--ink); }
 .signin-swap:hover span { text-decoration: underline; text-underline-offset: 3px; }
+
+/* Admin panel */
+.admin-scrim { position: fixed; inset: 0; z-index: 30; background: rgb(0 0 0 / 0); transition: background 260ms var(--ease); }
+.admin-scrim.on { background: rgb(0 0 0 / 0.5); }
+.admin { position: fixed; z-index: 31; top: 50%; left: 50%; width: min(940px, calc(100vw - 32px)); height: min(640px, calc(100vh - 32px)); display: grid; grid-template-columns: 200px 1fr; border-radius: 22px; overflow: hidden; background: color-mix(in oklab, var(--ink) 4%, var(--bg)); box-shadow: 0 0 0 1px color-mix(in oklab, var(--ink) 8%, transparent), 0 40px 100px -30px rgb(0 0 0 / 0.8); opacity: 0; transform: translate(-50%, -48%) scale(0.97); transition: opacity 260ms var(--ease), transform 380ms var(--spring); }
+.admin.on { opacity: 1; transform: translate(-50%, -50%); }
+.admin-nav { display: flex; flex-direction: column; gap: 2px; padding: 22px 12px; background: var(--surface); }
+.admin-title { padding: 0 12px 14px; font-weight: 600; font-size: 15px; }
+.admin-nav button { height: 36px; padding: 0 12px; border-radius: 10px; text-align: left; color: var(--soft); transition: background var(--fast), color var(--fast); }
+.admin-nav button:hover { background: color-mix(in oklab, var(--ink) 6%, transparent); color: var(--ink); }
+.admin-nav button.on { background: var(--surface-3); color: var(--ink); }
+.admin-pane { overflow-y: auto; padding: 20px 26px 28px; display: flex; flex-direction: column; gap: 12px; scrollbar-width: thin; }
+.admin-head { display: flex; align-items: center; gap: 10px; }
+.admin-head h2 { margin: 0 auto 0 0; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+.admin-pane h3 { margin: 12px 0 0; font-size: 11px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+.admin-pane > p { margin: 0; }
+.admin-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.admin-stat { padding: 16px; border-radius: 16px; background: var(--surface); }
+.admin-num { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.admin-label { color: var(--muted); font-size: 12.5px; }
+.admin-lines { display: grid; border-radius: 16px; background: var(--surface); padding: 4px 16px; }
+.admin-line { display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; }
+.admin-line + .admin-line { border-top: 1px solid color-mix(in oklab, var(--ink) 6%, transparent); }
+.admin-line span:first-child { color: var(--muted); }
+.admin-search { height: 40px; }
+.admin-list { display: grid; gap: 4px; }
+.admin-person { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 10px; border-radius: 14px; background: var(--surface); animation: rise-in 300ms var(--ease) both; }
+.admin-person.banned { opacity: 0.65; }
+.admin-who { flex: 1; min-width: 0; }
+.admin-who > div:first-child { display: flex; align-items: center; gap: 6px; }
+.admin-who .muted { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.badge.danger { color: color-mix(in oklab, #ff6b6b 85%, var(--ink)); }
+.admin-switch { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+.admin-switch .toggle:disabled { opacity: 0.4; }
+.admin-add { display: flex; gap: 8px; }
+.admin-add .field { flex: 1; }
+.admin-msg { position: relative; padding: 10px 46px 10px 14px; border-radius: 14px; background: var(--surface); }
+.admin-msg-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 2px; }
+.admin-msg-body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
+.admin-msg .icon { position: absolute; top: 8px; right: 8px; }
+.admin-announce { display: grid; gap: 10px; }
+@media (max-width: 720px) { .admin { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } .admin-nav { flex-direction: row; overflow-x: auto; padding: 10px; } .admin-title { display: none; } .admin-stats { grid-template-columns: repeat(2, 1fr); } }

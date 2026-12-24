@@ -78,9 +78,24 @@ async function pullSettings() {
 let wasSignedIn = api.signedIn;
 api.onChange(() => {
   if (api.signedIn && !wasSignedIn) pullSettings();
+  if (api.signedIn !== wasSignedIn) listen();
   wasSignedIn = api.signedIn;
   renderAccount();
 });
+
+// Announcements from an admin reach everyone who is signed in.
+let live = null;
+function listen() {
+  live?.close();
+  live = api.signedIn ? api.live((e) => e.t === 'announce' && notice(e.text, e.from)) : null;
+}
+function notice(text, from) {
+  const n = el('div', { class: 'notice', role: 'status' }, el('div', { class: 'notice-from' }, from ? `Announcement from ${from}` : 'Announcement'), el('div', { class: 'notice-text' }, text), el('button', { class: 'icon', title: 'Dismiss', onclick: () => gone() }, icon(ICONS.close)));
+  const gone = () => (n.classList.remove('on'), setTimeout(() => n.remove(), 400));
+  document.body.append(n);
+  requestAnimationFrame(() => n.classList.add('on'));
+  setTimeout(gone, 12000);
+}
 
 const bg = new Background($('#bg'));
 
@@ -1265,8 +1280,12 @@ addEventListener('keydown', (e) => {
     select(tabs[(tabs.indexOf(active) + (e.shiftKey ? -1 : 1) + tabs.length) % tabs.length]);
   } else if (e.altKey && e.key === 'ArrowLeft') active?.frame?.back();
   else if (e.altKey && e.key === 'ArrowRight') active?.frame?.forward();
-  else if (alt && e.code === 'KeyA') (e.preventDefault(), toggleLauncher(active?.url ? $('#apps') : $('#apps2')));
+  else if (alt && !e.shiftKey && e.code === 'KeyA') (e.preventDefault(), toggleLauncher(active?.url ? $('#apps') : $('#apps2')));
   else if (alt && e.code === 'Comma') (e.preventDefault(), closeLauncher(), openSettings());
+  else if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyA') {
+    // The admin panel: only for admin accounts (the server checks every request too).
+    if (api.me?.admin) (e.preventDefault(), import('./admin.js').then((m) => m.toggleAdmin(api, toast)));
+  }
   else if (e.key === 'Escape') (closeSettings(), closeLauncher());
   else if (e.key === '/' && !active?.url && document.activeElement?.tagName !== 'INPUT') (e.preventDefault(), $('#search').focus());
 });
@@ -1290,6 +1309,7 @@ if (settings.lock) hideSplash();
 await unlock();
 await connect();
 if (api.signedIn) api.refresh().then(pullSettings);
+listen();
 renderShortcuts();
 const savedRaw = settings.restoreTabs ? JSON.parse(localStorage.getItem('tachyon:tabs') || '[]') : [];
 // v1 saved a list of URLs; v2 saves tabs with their groups.
