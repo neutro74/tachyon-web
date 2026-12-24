@@ -134,7 +134,7 @@ textarea.field { height: auto; padding: 10px 13px; resize: vertical; font: inher
 .launcher-app { display: grid; justify-items: center; gap: 8px; padding: 10px 0 9px; border-radius: 15px; transition: background var(--fast) var(--ease); }
 #launcher.on .launcher-app { animation: pop-in 480ms var(--spring) both; animation-delay: calc(30ms + var(--i) * 22ms); }
 .launcher-app:hover { background: color-mix(in oklab, var(--ink) 5%, transparent); }
-.launcher-app:active .app-icon {
+.app-icon {
   width: 50px;
   height: 50px;
   border-radius: 16px;
@@ -144,6 +144,7 @@ textarea.field { height: auto; padding: 10px 13px; resize: vertical; font: inher
   background: var(--surface-2);
   transition: transform var(--slow) var(--spring), background var(--fast) var(--ease);
 }
+.launcher-app:active .app-icon { transform: scale(0.92); }
 .launcher-app:hover .app-icon { transform: translateY(-2px); background: var(--surface-3); }
 .app-name { font-size: 12px; color: var(--soft); }
 .launcher-foot { display: grid; padding-top: 4px; margin-top: 2px; border-top: 1px solid color-mix(in oklab, var(--ink) 7%, transparent); }
@@ -596,3 +597,8 @@ textarea.field { height: auto; padding: 10px 13px; resize: vertical; font: inher
 .admin-msg .icon { position: absolute; top: 8px; right: 8px; }
 .admin-announce { display: grid; gap: 10px; }
 @media (max-width: 720px) { .admin { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } .admin-nav { flex-direction: row; overflow-x: auto; padding: 10px; } .admin-title { display: none; } .admin-stats { grid-template-columns: repeat(2, 1fr); } }
+.admin-fresh { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 14px; background: var(--surface-2); animation: pop-in 320ms var(--spring) both; }
+.admin-fresh[hidden] { display: none; }
+.admin-code { font: 600 18px/1 var(--mono); letter-spacing: 0.06em; }
+.admin-code.small { font-size: 13.5px; }
+.admin-fresh .admin-code { flex: 1; }

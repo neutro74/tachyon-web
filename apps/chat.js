@@ -29,7 +29,6 @@ export async function mount(view, ctx, args) {
   const typingLine = el('div', { class: 'chat-typing' });
   const replyBar = el('div', { class: 'chat-reply', hidden: true });
   const input = el('textarea', { class: 'chat-input', rows: '1', placeholder: 'Message', spellcheck: 'true' });
-  const mode = el('span', { class: 'chat-mode' });
   root.append(
     el(
       'aside',
@@ -38,7 +37,6 @@ export async function mount(view, ctx, args) {
       roomList,
       el('div', { class: 'chat-side-head small' }, 'Online'),
       onlineList,
-      mode,
     ),
     el('section', { class: 'chat-main' }, title, scroller, el('div', { class: 'chat-composer' }, typingLine, replyBar, el('div', { class: 'chat-box' }, input, el('button', { class: 'ai-send', title: 'Send', onclick: () => send() }, icon(ICONS.arrow))))),
   );
@@ -266,7 +264,6 @@ export async function mount(view, ctx, args) {
       paintMessages();
       renderOnline();
     }
-    mode.textContent = live.mode === 'https' ? 'Live over HTTPS' : 'Live';
   });
 
   let lastTyping = 0;

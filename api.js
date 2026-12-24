@@ -52,8 +52,8 @@ export class Api {
 
   // Accounts
 
-  async signup(username, password) {
-    const r = await this.post('/api/auth/signup', { username, password });
+  async signup(username, password, invite) {
+    const r = await this.post('/api/auth/signup', { username, password, invite });
     this.setSession(r.token, r.profile);
     return r.profile;
   }

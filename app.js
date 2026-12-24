@@ -165,7 +165,7 @@ async function connect() {
     return;
   }
   try {
-    proxy = await Tachyon.start({ relay: settings.relay, key: settings.key, transport: settings.transport, search: SEARCH[settings.search][1] });
+    proxy = await Tachyon.start({ relay: settings.relay, key: await relayKey(), transport: settings.transport, search: SEARCH[settings.search][1] });
     proxy.on('newtab', ({ url }) => newTab(url));
     proxy.on('transport', (m) => status(m));
     refreshStatus();
@@ -175,6 +175,43 @@ async function connect() {
     toast(e.message);
   }
 }
+/** The relay only serves signed-in accounts: it takes a ticket the app server signs (good for a week,
+ * renewed when it has under three days left). Without an app server that issues them, the key from
+ * Settings is used (local development). */
+async function relayKey() {
+  if (!api.ready || !api.signedIn) return settings.key;
+  try {
+    const cached = JSON.parse(localStorage.getItem('tachyon:ticket') || 'null');
+    if (cached?.user === api.me?.username && cached.expires - Date.now() > 3 * 86400000) return cached.ticket;
+    const t = await api.post('/api/relay/ticket');
+    localStorage.setItem('tachyon:ticket', JSON.stringify({ ...t, user: api.me?.username }));
+    return t.ticket;
+  } catch {
+    return settings.key;
+  }
+}
+
+/** Tachyon is invite-only: until someone signs in, there is only the sign-in screen. */
+async function gate() {
+  if (!CONFIG.requireAccount || !api.ready) return;
+  if (api.signedIn) await api.refresh();
+  if (api.signedIn) return;
+  hideSplash();
+  document.body.classList.add('gated');
+  const { signInForm } = await import('./apps/common.js');
+  const banner = $('#banner').cloneNode(true);
+  banner.removeAttribute('id');
+  const box = el('div', { id: 'gate' }, el('div', { class: 'gate-mark' }, banner), signInForm(api, { title: 'Sign in', text: 'Tachyon is invite-only. Ask for an invite code to make an account.', toast, invites: true }));
+  document.body.append(box);
+  requestAnimationFrame(() => box.classList.add('on'));
+  await new Promise((resolve) => {
+    const off = api.onChange(() => api.signedIn && (off(), resolve()));
+  });
+  box.classList.remove('on');
+  document.body.classList.remove('gated');
+  setTimeout(() => box.remove(), 400);
+}
+
 async function refreshStatus() {
   try {
     status((await proxy.status()).mode);
@@ -603,7 +640,7 @@ function toggleLauncher(anchor) {
       'div',
       { class: 'launcher-foot' },
       el('button', { class: 'launcher-row', onclick: () => (closeLauncher(), openSettings()) }, icon(ICONS.gear), el('span', {}, 'Settings'), el('span', { class: 'keys' }, el('kbd', {}, 'Alt'), el('kbd', {}, ','))),
-      me ? el('button', { class: 'launcher-row', onclick: async () => (closeLauncher(), await api.logout(), toast('Signed out')) }, icon('<path d="M9.5 3.5H4.5v9h5M7.5 8h7M12 5.5 14.5 8 12 10.5"/>'), el('span', {}, 'Sign out')) : '',
+      me ? el('button', { class: 'launcher-row', onclick: async () => (closeLauncher(), await api.logout(), localStorage.removeItem('tachyon:ticket'), CONFIG.requireAccount ? location.reload() : toast('Signed out')) }, icon('<path d="M9.5 3.5H4.5v9h5M7.5 8h7M12 5.5 14.5 8 12 10.5"/>'), el('span', {}, 'Sign out')) : '',
     ),
   );
   document.body.append(panel);
@@ -625,8 +662,8 @@ function closeLauncher() {
 function renderAccount() {
   for (const b of [$('#apps'), $('#apps2')]) {
     if (!b) continue;
-    b.replaceChildren(api.me ? avatar(api.me, 22) : icon(ICONS.grid));
-    b.title = api.me ? `${api.me.name} · Menu (Alt+A)` : 'Menu (Alt+A)';
+    if (!b.firstChild) b.append(icon(ICONS.grid));
+    b.title = 'Menu (Alt+A)';
   }
 }
 
@@ -1331,6 +1368,7 @@ function hideSplash() {
 }
 if (settings.lock) hideSplash();
 await unlock();
+await gate();
 await connect();
 if (api.signedIn) api.refresh().then(pullSettings);
 listen();

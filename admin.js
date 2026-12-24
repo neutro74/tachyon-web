@@ -6,6 +6,7 @@ import { ago, avatar, empty, spinner, swap } from './apps/common.js';
 const SECTIONS = [
   ['overview', 'Overview'],
   ['people', 'People'],
+  ['invites', 'Invites'],
   ['games', 'Games'],
   ['chat', 'Chat'],
   ['announce', 'Announce'],
@@ -43,7 +44,7 @@ export function toggleAdmin(api, toast) {
   function go(id) {
     section = id;
     paintNav();
-    ({ overview, people, games, chat, announce })[id]();
+    ({ overview, people, invites, games, chat, announce })[id]();
   }
 
   async function overview() {
@@ -143,6 +144,47 @@ export function toggleAdmin(api, toast) {
       });
     }
     load(query);
+  }
+
+  async function invites() {
+    const note = el('input', { class: 'field', placeholder: 'Who it is for (optional)', maxlength: '80' });
+    const make = el('form', { class: 'admin-add' }, note, el('button', { class: 'button primary' }, 'Make invite code'));
+    const fresh = el('div', { class: 'admin-fresh', hidden: true });
+    const list = el('div', { class: 'admin-list' }, el('div', { class: 'app-loading rel' }, spinner()));
+    swap(pane, header('Invites'), el('p', { class: 'muted' }, 'Making an account needs an invite code. Each code works once; the server checks it.'), make, fresh, list);
+    make.onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const { code } = await api.post('/api/admin/invites', { note: note.value.trim() });
+        note.value = '';
+        fresh.hidden = false;
+        fresh.replaceChildren(el('div', { class: 'muted small' }, 'New invite code'), el('div', { class: 'admin-code' }, code), el('button', { class: 'button', onclick: () => navigator.clipboard.writeText(code).then(() => toast('Copied')) }, 'Copy'));
+        load();
+      } catch (err) {
+        fail(err);
+      }
+    };
+    async function load() {
+      try {
+        const { invites: all } = await api.get('/api/admin/invites');
+        list.replaceChildren(
+          ...(all.length
+            ? all.map((i) =>
+                el(
+                  'div',
+                  { class: `admin-person ${i.used || i.revoked ? 'banned' : ''}` },
+                  el('div', { class: 'admin-who' }, el('div', {}, el('strong', { class: 'admin-code small' }, i.code), i.note ? el('span', { class: 'muted small' }, i.note) : ''), el('div', { class: 'muted small' }, i.used ? `used by @${i.used} ${ago(i.usedAt)}` : i.revoked ? 'revoked' : `unused · made ${ago(i.created)}`)),
+                  !i.used && !i.revoked ? el('button', { class: 'button', onclick: () => navigator.clipboard.writeText(i.code).then(() => toast('Copied')) }, 'Copy') : '',
+                  !i.used && !i.revoked ? el('button', { class: 'button danger', onclick: () => api.post(`/api/admin/invites/${encodeURIComponent(i.code)}/revoke`).then(load, fail) }, 'Revoke') : '',
+                ),
+              )
+            : [empty('No invites yet', '')]),
+        );
+      } catch (e) {
+        list.replaceChildren(empty('Could not load', e.message));
+      }
+    }
+    load();
   }
 
   async function games() {

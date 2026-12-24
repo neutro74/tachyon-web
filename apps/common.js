@@ -206,6 +206,7 @@ export function comet(size = 24) {
 /** Sign in right where you are: a small form that creates an account or signs in. The app reopens
  * itself once you are signed in (it listens to api.onChange). */
 export function signInForm(api, { title = 'Sign in', text = '', toast } = {}) {
+  const code = el('input', { class: 'field', placeholder: 'Invite code', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'characters', hidden: true });
   let creating = false;
   const heading = el('h2', {}, title);
   const user = el('input', { class: 'field', placeholder: 'Username', autocomplete: 'username', spellcheck: 'false', autocapitalize: 'off' });
@@ -218,17 +219,19 @@ export function signInForm(api, { title = 'Sign in', text = '', toast } = {}) {
     swap.replaceChildren(creating ? 'Have an account? ' : 'New here? ', el('span', {}, creating ? 'Sign in' : 'Create an account'));
     pass.autocomplete = creating ? 'new-password' : 'current-password';
     pass.placeholder = creating ? 'Password (8 or more characters)' : 'Password';
+    code.hidden = !creating;
     msg.textContent = '';
   };
   swap.onclick = () => ((creating = !creating), paint(), user.focus());
-  const form = el('form', { class: 'signin' }, heading, text ? el('p', {}, text) : '', user, pass, msg, go, swap);
+  const form = el('form', { class: 'signin' }, heading, text ? el('p', {}, text) : '', code, user, pass, msg, go, swap);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!user.value.trim() || !pass.value) return (user.value.trim() ? pass : user).focus();
     go.disabled = true;
     msg.textContent = '';
     try {
-      const p = creating ? await api.signup(user.value.trim(), pass.value) : await api.login(user.value.trim(), pass.value);
+      if (creating && !code.value.trim()) throw new Error('Enter your invite code');
+      const p = creating ? await api.signup(user.value.trim(), pass.value, code.value.trim()) : await api.login(user.value.trim(), pass.value);
       toast?.(creating ? `Welcome to Tachyon, ${p.name}` : `Welcome back, ${p.name}`);
     } catch (err) {
       msg.textContent = err.message;
