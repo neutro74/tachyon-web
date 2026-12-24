@@ -113,12 +113,41 @@ function listen() {
   live?.close();
   live = api.signedIn ? api.live((e) => e.t === 'announce' && notice(e.text, e.from)) : null;
 }
-function notice(text, from) {
-  const n = el('div', { class: 'notice', role: 'status' }, el('div', { class: 'notice-from' }, from ? `Announcement from ${from}` : 'Announcement'), el('div', { class: 'notice-text' }, text), el('button', { class: 'icon', title: 'Dismiss', onclick: () => gone() }, icon(ICONS.close)));
+function notice(text, from, { action, stay = false } = {}) {
+  const n = el(
+    'div',
+    { class: 'notice', role: 'status' },
+    el('div', { class: 'notice-from' }, from === null ? 'Tachyon' : from ? `Announcement from ${from}` : 'Announcement'),
+    el('div', { class: 'notice-text' }, text),
+    action ? el('button', { class: 'button primary notice-action', onclick: action[1] }, action[0]) : '',
+    el('button', { class: 'icon', title: 'Dismiss', onclick: () => gone() }, icon(ICONS.close)),
+  );
   const gone = () => (n.classList.remove('on'), setTimeout(() => n.remove(), 400));
   document.body.append(n);
   requestAnimationFrame(() => n.classList.add('on'));
-  setTimeout(gone, 12000);
+  if (!stay) setTimeout(gone, 12000);
+  return gone;
+}
+
+// Versions: ask the relay which build is newest (OpenTunnel first; it works everywhere). Remember it for
+// the permanent link's page, and say so when this page is behind.
+const thisVersion = Number(location.pathname.match(/\/v(\d+)\//)?.[1]) || 0;
+let toldVersion = 0;
+async function checkVersion() {
+  for (const relay of RELAYS) {
+    try {
+      const r = await fetch(`${relay.replace(/^ws/, 'http')}/latest`, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+      const j = await r.json();
+      if (typeof j?.url !== 'string' || new URL(j.url).origin !== location.origin) continue;
+      localStorage.setItem('tachyon:latest-url', j.url);
+      const latest = Number(j.version?.slice(1)) || 0;
+      if (thisVersion && latest > thisVersion && latest !== toldVersion) {
+        toldVersion = latest;
+        notice(`Tachyon ${j.version} is out. Reload to get the newest version.`, null, { stay: true, action: ['Reload', () => (persist(), location.replace(j.url + location.search))] });
+      }
+      return;
+    } catch {}
+  }
 }
 
 const bg = new Background($('#bg'));
@@ -1374,6 +1403,8 @@ await connect();
 if (api.signedIn) api.refresh().then(pullSettings);
 listen();
 renderShortcuts();
+checkVersion();
+setInterval(checkVersion, 10 * 60 * 1000);
 const savedRaw = settings.restoreTabs ? JSON.parse(localStorage.getItem('tachyon:tabs') || '[]') : [];
 // v1 saved a list of URLs; v2 saves tabs with their groups.
 const saved = Array.isArray(savedRaw) ? savedRaw.map((url) => ({ url, group: null })) : savedRaw.tabs || [];

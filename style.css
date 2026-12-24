@@ -674,3 +674,4 @@ body:not(.chrome) .notice { top: 20px; }
 #gate .gate-mark svg { width: 220px; color: var(--ink); display: block; }
 #gate .signin-wrap { min-height: 0; padding: 0; }
 body.gated #home, body.gated #corner, body.gated #bar { visibility: hidden; }
+.notice-action { grid-column: 1; justify-self: start; margin-top: 8px; height: 32px; }
