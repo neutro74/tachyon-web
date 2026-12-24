@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tachyon</title>
 <link rel="icon" href="logo.svg">
-<script>try{var s=JSON.parse(localStorage.getItem('tachyon:settings')||'{}'),t=s.theme==='system'?(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'):s.theme;if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<script data-cfasync="false">try{var s=JSON.parse(localStorage.getItem('tachyon:settings')||'{}'),t=s.theme==='system'?(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'):s.theme;if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="devtools.css">
@@ -67,8 +67,8 @@
   </div>
 </div>
 
-<script src="config.js"></script>
-<script src="tachyon.js"></script>
-<script type="module" src="app.js"></script>
+<script data-cfasync="false" src="config.js"></script>
+<script data-cfasync="false" src="tachyon.js"></script>
+<script data-cfasync="false" type="module" src="app.js"></script>
 </body>
 </html>

@@ -110,9 +110,9 @@ body.chrome #bar { transform: none; opacity: 1; pointer-events: auto; }
 .tab.leave { flex-basis: 0; opacity: 0; padding: 0; transform: scale(0.92); pointer-events: none; }
 .tab.dragging { z-index: 2; transition: background var(--fast), box-shadow var(--fast); box-shadow: 0 10px 28px -10px rgb(0 0 0 / 0.75); background: color-mix(in oklab, var(--ink) 16%, var(--bg)); }
 .tab .fav { position: relative; width: 16px; height: 16px; flex: none; display: grid; place-items: center; }
-.tab .fav > * { grid-area: 1 / 1; transition: opacity 220ms var(--ease), transform 300ms var(--spring); }
+.tab .fav > * { grid-area: 1 / 1; transition: opacity 220ms var(--ease); }
 .tab .fav img { width: 16px; height: 16px; border-radius: 3px; object-fit: contain; }
-.tab .fav img.fade { opacity: 0; transform: scale(0.6); }
+.tab .fav img.fade { opacity: 0; }
 .tab .fav svg { width: 15px; height: 15px; }
 .tab .fav svg.mark { width: 17px; height: 17px; }
 .tab .fav::after {
@@ -120,14 +120,18 @@ body.chrome #bar { transform: none; opacity: 1; pointer-events: auto; }
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  border: 2px solid color-mix(in oklab, var(--ink) 15%, transparent);
-  border-top-color: var(--accent);
+  background: conic-gradient(from var(--spin), var(--accent) 0 25%, color-mix(in oklab, var(--ink) 15%, transparent) 0);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
   opacity: 0;
-  transform: scale(0.5);
-  transition: opacity 200ms var(--ease), transform 300ms var(--spring);
+  transition: opacity 200ms var(--ease);
 }
-.tab.loading .fav > * { opacity: 0; transform: scale(0.5); }
-.tab.loading .fav::after { opacity: 1; transform: none; animation: spin 0.7s linear infinite; }
+.tab.loading .fav > * { opacity: 0; }
+.tab.loading .fav::after { opacity: 1; animation: spin-angle 0.7s linear infinite; }
+/* The loading spinner and progress bar animate custom properties and width, never transform: a
+   transform animation in the shell runs on the same compositor as the page's video, and Chrome's
+   compositor crashes (CalculateDrawProperties) when one stops beside a playing YouTube video. */
+@property --spin { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@keyframes spin-angle { to { --spin: 360deg; } }
 @keyframes spin { to { rotate: 360deg; } }
 .tab .title {
   flex: 1;
@@ -206,13 +210,12 @@ body.chrome #bar { transform: none; opacity: 1; pointer-events: auto; }
   height: 2px;
   width: 100%;
   background: var(--accent);
-  transform-origin: left;
-  transform: scaleX(0);
+  max-width: 0;
   opacity: 0;
 }
 #progress.run { opacity: 1; animation: progress 8s var(--ease) forwards; }
-#progress.done { opacity: 0; transform: scaleX(1); transition: transform 200ms var(--ease), opacity 400ms 200ms var(--ease); }
-@keyframes progress { from { transform: scaleX(0); } to { transform: scaleX(0.9); } }
+#progress.done { opacity: 0; max-width: 100%; transition: max-width 200ms var(--ease), opacity 400ms 200ms var(--ease); }
+@keyframes progress { from { max-width: 0; } to { max-width: 90%; } }
 
 /* Tab groups */
 .group-chip {
@@ -318,7 +321,9 @@ body.chrome #bar { transform: none; opacity: 1; pointer-events: auto; }
   gap: 34px;
   transition: opacity var(--slow) var(--ease), transform var(--slow) var(--ease);
 }
-#home.hidden { opacity: 0; pointer-events: none; transition-duration: 160ms; }
+#home.hidden { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 160ms var(--ease), visibility 0s 160ms; }
+#home.hidden * { animation-play-state: paused !important; }
+#home.hidden #banner { animation: none; }
 
 /* Starting up: only the wordmark, breathing, until Tachyon is ready */
 body.booting #searchbox, body.booting #shortcuts, body.booting #corner { opacity: 0; pointer-events: none; animation: none; }

@@ -46,7 +46,7 @@
   <div id="rows"></div>
 </main>
 <div id="frame"><div><header><span id="frame-title"></span><button id="frame-close">Close</button></header><iframe id="frame-view" referrerpolicy="no-referrer"></iframe></div></div>
-<script>
+<script data-cfasync="false">
   const rand = () => 'tachyon-test-' + Math.random().toString(36).slice(2, 10);
   // Each service: its main site and a made-up address under it (wildcard DNS answers for any name).
   const SERVICES = [
