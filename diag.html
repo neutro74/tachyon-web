@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tachyon check</title>
+<style>
+  :root { color-scheme: dark; --bg: #0d0c12; --ink: #f2f0ea; --muted: rgba(242, 240, 234, 0.55); --surface: #18171e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink); font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; padding: 40px 16px; }
+  main { width: min(760px, 100%); margin: 0 auto; display: grid; gap: 12px; }
+  h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
+  p { margin: 0; color: var(--muted); }
+  .row { display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: center; padding: 11px 16px; border-radius: 14px; background: var(--surface); }
+  .what { font-weight: 600; }
+  .url { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; font-family: ui-monospace, Menlo, monospace; }
+  .ok { color: #3ddc97; }
+  .bad { color: #ff8a80; }
+  button { height: 42px; padding: 0 18px; border: 0; border-radius: 12px; background: var(--ink); color: var(--bg); font: inherit; font-weight: 500; cursor: pointer; justify-self: start; }
+  pre { margin: 0; padding: 14px 16px; border-radius: 14px; background: var(--surface); color: var(--muted); font-size: 12px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Tachyon check</h1>
+  <p>Tries each kind of request Tachyon makes, so we can see what this device lets through. Press the button, then send a screenshot or the summary at the bottom.</p>
+  <button id="go">Run the check</button>
+  <div id="rows"></div>
+  <pre id="sum" hidden></pre>
+</main>
+<script>
+  const APP = 'https://app.ad7epi4hvjnu.opentunnel.xyz';
+  const RELAY = 'https://relay.ad7epi4hvjnu.opentunnel.xyz';
+  // Any HTTP answer (even 401 or 404) means the request got through; an exception means it was stopped.
+  const TESTS = [
+    ['App server: plain GET', 'GET', APP + '/api/health'],
+    ['App server: POST (like signing in)', 'POST', APP + '/api/auth/login'],
+    ['App server: POST to a path with "relay" in it', 'POST', APP + '/api/relay/ticket'],
+    ['App server: POST to the same thing named "session"', 'POST', APP + '/api/session/ticket'],
+    ['App server: GET a path with "proxy" in it', 'GET', APP + '/api/proxy/test'],
+    ['Relay: GET (no-cors)', 'GET-NC', RELAY + '/tachyon/health'],
+    ['Relay: GET with CORS', 'GET', RELAY + '/tachyon/latest'],
+    ['Relay: POST handshake (the HTTPS fallback)', 'POST', RELAY + '/tachyon/hs'],
+    ['Relay: WebSocket', 'WS', RELAY.replace('https', 'wss') + '/tachyon'],
+  ];
+  async function run(method, url) {
+    const t = performance.now();
+    try {
+      if (method === 'WS') {
+        return await new Promise((res) => {
+          const ws = new WebSocket(url);
+          const timer = setTimeout(() => (ws.close(), res({ ok: false, why: 'timed out' })), 8000);
+          ws.onopen = () => (clearTimeout(timer), ws.close(), res({ ok: true, why: 'opened', ms: Math.round(performance.now() - t) }));
+          ws.onerror = () => (clearTimeout(timer), res({ ok: false, why: 'failed' }));
+        });
+      }
+      const c = new AbortController();
+      setTimeout(() => c.abort(), 9000);
+      const opts = { signal: c.signal, cache: 'no-store' };
+      if (method === 'GET-NC') opts.mode = 'no-cors';
+      if (method === 'POST') Object.assign(opts, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+      const r = await fetch(url, opts);
+      return { ok: true, why: r.type === 'opaque' ? 'answered' : 'HTTP ' + r.status, ms: Math.round(performance.now() - t) };
+    } catch (e) {
+      return { ok: false, why: e.name === 'AbortError' ? 'timed out' : e.message };
+    }
+  }
+  document.getElementById('go').onclick = async (e) => {
+    e.target.disabled = true;
+    const rows = document.getElementById('rows');
+    rows.replaceChildren();
+    const lines = [];
+    for (const [what, method, url] of TESTS) {
+      const r = document.createElement('div');
+      r.className = 'row';
+      r.innerHTML = '<div><div class="what"></div><div class="url"></div></div><div class="res">…</div>';
+      r.querySelector('.what').textContent = what;
+      r.querySelector('.url').textContent = (method === 'GET-NC' ? 'GET' : method) + ' ' + url;
+      rows.append(r);
+      const x = await run(method, url);
+      r.querySelector('.res').innerHTML = x.ok ? `<span class="ok">Through</span> <small>${x.why}</small>` : `<span class="bad">Blocked</span> <small>${x.why}</small>`;
+      lines.push(`${x.ok ? 'OK ' : 'NO '} ${what} (${x.why})`);
+    }
+    const sum = document.getElementById('sum');
+    sum.hidden = false;
+    sum.textContent = lines.join('\n') + '\n' + navigator.userAgent;
+    e.target.disabled = false;
+  };
+</script>
+</body>
+</html>
