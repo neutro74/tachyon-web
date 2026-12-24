@@ -1752,12 +1752,37 @@
         }
       });
     }
+    const reqUrl = (u) => typeof u === "string" || u instanceof W.URL ? ctx.wrap(String(u)) : u;
     method(
       W,
       "fetch",
       (orig) => function(input, init) {
         if (init && init.integrity) init = { ...init, integrity: "" };
-        return orig.call(this, input, init);
+        return orig.call(this, reqUrl(input), init);
+      }
+    );
+    for (const name of ["Request", "EventSource"]) {
+      const Real = W[name];
+      if (!Real) continue;
+      const Fake = mask(function(input, init) {
+        if (!new.target) throw new W.TypeError(`Failed to construct '${name}': Please use the 'new' operator, this DOM object constructor cannot be called as a function.`);
+        if (name === "Request" && init?.integrity) init = { ...init, integrity: "" };
+        return Reflect.construct(Real, [reqUrl(input), init], new.target);
+      }, Real);
+      Fake.prototype = Real.prototype;
+      Object.setPrototypeOf(Fake, Object.getPrototypeOf(Real));
+      for (const k of Object.getOwnPropertyNames(Real)) if (!(k in Fake)) try {
+        Object.defineProperty(Fake, k, Object.getOwnPropertyDescriptor(Real, k));
+      } catch {
+      }
+      Object.defineProperty(Real.prototype, "constructor", { value: Fake, writable: true, configurable: true });
+      Object.defineProperty(W, name, { value: Fake, writable: true, configurable: true });
+    }
+    method(
+      W.XMLHttpRequest?.prototype,
+      "open",
+      (orig) => function(method2, url, ...rest) {
+        return orig.call(this, method2, reqUrl(url), ...rest);
       }
     );
     const E = W.Element.prototype;
@@ -2503,6 +2528,11 @@
       }
     });
     accessor(W.Request?.prototype, "url", {
+      get: (orig) => function() {
+        return ctx.unwrap(orig.call(this));
+      }
+    });
+    accessor(W.EventSource?.prototype, "url", {
       get: (orig) => function() {
         return ctx.unwrap(orig.call(this));
       }
