@@ -21,17 +21,17 @@ const CONFIG = window.TACHYON_CONFIG || {};
 // The built-in ways to reach the relay and the app server, fastest first (OpenTunnel, then Funnel).
 const RELAYS = CONFIG.relays || (CONFIG.relay ? [CONFIG.relay] : []);
 const SERVERS = CONFIG.servers || (CONFIG.server ? [CONFIG.server] : []);
-/** The first route in the list that answers its health check, waiting a moment for the ones before it. */
+/** The first route in the list that answers its health check. The first route gets plenty of time (a
+ * tunnel's first connection can be slow); a later one is used only if the ones before it fail. */
 async function pickRoute(list, health) {
   if (list.length < 2) return list[0] || '';
-  const probe = (u) =>
+  const probe = (u, ms) =>
     // no-cors: any answer counts (the relay's health check sends no CORS headers).
-    fetch(health(u), { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(3500) }).then(
+    fetch(health(u), { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(ms) }).then(
       () => true,
       () => false,
     );
-  const results = list.map(probe);
-  for (const [i, r] of results.entries()) if (await r) return list[i];
+  for (const [i, u] of list.entries()) if (await probe(u, i === 0 ? 10000 : 5000)) return u;
   return list[0];
 }
 const [autoRelay, autoServer] = await Promise.all([
@@ -969,6 +969,7 @@ function renderSettings(animate = false) {
   } else if (section === 'connection') {
     rows = [
       row('Status', '', el('span', { id: 'connection', class: 'muted' }, connection)),
+      row('Route', 'Which way Tachyon reaches its servers right now.', el('span', { class: 'muted' }, /opentunnel/.test(settings.relay) ? 'OpenTunnel' : /ts\.net/.test(settings.relay) ? 'Tailscale Funnel' : settings.relay || 'None')),
       row('Relay', 'The address of your relay.', field('relay', 'text', 'wss://your-relay/tachyon')),
       row('Key', 'The access key your relay was set up with.', field('key', 'password')),
       row('App server', 'Accounts, chat, AI, YouTube and Music.', field('server', 'text', 'https://your-server')),
