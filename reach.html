@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Which tunnels work here?</title>
+<style>
+  :root { color-scheme: dark; --bg: #0d0c12; --ink: #f2f0ea; --muted: rgba(242, 240, 234, 0.55); --surface: #18171e; --surface-2: #211f28; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink); font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; padding: 40px 16px; }
+  main { width: min(760px, 100%); margin: 0 auto; display: grid; gap: 14px; }
+  h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
+  p { margin: 0; color: var(--muted); }
+  .row { display: grid; grid-template-columns: 1fr 120px auto; gap: 14px; align-items: center; padding: 12px 14px 12px 18px; border-radius: 16px; background: var(--surface); }
+  .name { font-weight: 600; }
+  .sub { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+  .res { font-variant-numeric: tabular-nums; }
+  .res small { display: block; color: var(--muted); font-size: 11.5px; }
+  .ok { color: #3ddc97; }
+  .bad { color: #ff8a80; }
+  .acts { display: flex; gap: 6px; }
+  button, a.btn { height: 34px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--surface-2); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+  button:hover, a.btn:hover { background: #2b2933; }
+  .primary { background: var(--ink); color: var(--bg); height: 42px; padding: 0 18px; font-weight: 500; }
+  .primary:hover { background: #dcdad4; }
+  .head { padding: 0 18px; color: var(--muted); font-size: 11px; letter-spacing: 0.07em; text-transform: uppercase; background: none; }
+  #frame { display: none; position: fixed; inset: 0; background: rgb(0 0 0 / 0.6); place-items: center; padding: 24px; }
+  #frame.on { display: grid; }
+  #frame > div { width: min(900px, 100%); height: min(620px, 100%); display: grid; grid-template-rows: auto 1fr; gap: 8px; }
+  #frame header { display: flex; justify-content: space-between; align-items: center; }
+  #frame iframe { width: 100%; height: 100%; border: 0; border-radius: 14px; background: #fff; }
+  .how { display: grid; gap: 6px; padding: 14px 18px; border-radius: 16px; background: var(--surface); color: var(--muted); }
+  .how b { color: var(--ink); font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Which tunnels work on this network?</h1>
+  <p>Run this on the network you care about (school, for example). It checks each tunnel service the way Tachyon would use it: from this page, in the background, without visiting it.</p>
+  <div class="how">
+    <div><b>Reachable</b> means something answered, even an error page from a tunnel that isn't running. That's all Tachyon needs.</div>
+    <div><b>Blocked</b> means nothing answered. Try <b>Frame</b> and <b>Visit</b> too: if Visit shows the school's block page but this says Reachable, the filter only stops visits, and a tunnel there would work behind Tachyon.</div>
+  </div>
+  <button class="primary" id="go">Run the test</button>
+  <div class="row head"><span>Service</span><span>In the background</span><span>Check by hand</span></div>
+  <div id="rows"></div>
+</main>
+<div id="frame"><div><header><span id="frame-title"></span><button id="frame-close">Close</button></header><iframe id="frame-view" referrerpolicy="no-referrer"></iframe></div></div>
+<script>
+  const rand = () => 'tachyon-test-' + Math.random().toString(36).slice(2, 10);
+  // Each service: its main site and a made-up address under it (wildcard DNS answers for any name).
+  const SERVICES = [
+    ['Cloudflare quick tunnels', 'trycloudflare.com', ['https://trycloudflare.com/', `https://${rand()}.trycloudflare.com/`]],
+    ['OpenTunnel', 'opentunnel.xyz', ['https://opentunnel.xyz/', `https://${rand()}.opentunnel.xyz/`]],
+    ['ngrok', 'ngrok-free.app, ngrok.app', [`https://${rand()}.ngrok-free.app/`, `https://${rand()}.ngrok.app/`]],
+    ['localtunnel', 'loca.lt', ['https://loca.lt/', `https://${rand()}.loca.lt/`]],
+    ['Tunnelmole', 'tunnelmole.net', ['https://tunnelmole.com/', `https://${rand()}.tunnelmole.net/`]],
+    ['Microsoft Dev Tunnels', 'devtunnels.ms', ['https://global.rel.tunnels.api.visualstudio.com/', `https://${rand()}.usw2.devtunnels.ms/`]],
+    ['Pinggy', 'pinggy.link', ['https://pinggy.io/', `https://${rand()}.a.free.pinggy.link/`]],
+    ['localhost.run', 'lhr.life', ['https://localhost.run/', `https://${rand()}.lhr.life/`]],
+    ['Serveo', 'serveo.net', ['https://serveo.net/', `https://${rand()}.serveo.net/`]],
+    ['Tailscale Funnel (what Tachyon uses now)', 'ts.net', ['https://homelab.tail40e4e3.ts.net/tachyon/health']],
+    ['StaticDelivr (this page)', 'cdn.staticdelivr.com', ['https://cdn.staticdelivr.com/']],
+  ];
+
+  // A no-cors fetch resolves for any answer at all (even a 404 or an error page) and fails only when
+  // the request never got one: blocked, or no such name.
+  async function reach(url) {
+    const c = new AbortController();
+    const timer = setTimeout(() => c.abort(), 9000);
+    const t = performance.now();
+    try {
+      await fetch(url, { mode: 'no-cors', cache: 'no-store', referrerPolicy: 'no-referrer', signal: c.signal });
+      return { ok: true, ms: Math.round(performance.now() - t) };
+    } catch (e) {
+      return { ok: false, why: e.name === 'AbortError' ? 'timed out' : 'no answer' };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function row([name, domain, urls]) {
+    const r = document.createElement('div');
+    r.className = 'row';
+    r.innerHTML = '<div><div class="name"></div><div class="sub"></div></div><div class="res">…</div><div class="acts"><button>Frame</button><a class="btn" target="_blank" rel="noopener noreferrer">Visit</a></div>';
+    r.querySelector('.name').textContent = name;
+    r.querySelector('.sub').textContent = domain;
+    const target = urls[urls.length > 1 ? 1 : 0];
+    r.querySelector('a').href = target;
+    r.querySelector('button').onclick = () => {
+      document.getElementById('frame-title').textContent = target;
+      document.getElementById('frame-view').src = target;
+      document.getElementById('frame').classList.add('on');
+    };
+    document.getElementById('rows').append(r);
+    return r.querySelector('.res');
+  }
+
+  document.getElementById('frame-close').onclick = () => {
+    document.getElementById('frame').classList.remove('on');
+    document.getElementById('frame-view').src = 'about:blank';
+  };
+  document.getElementById('go').onclick = async (e) => {
+    e.target.disabled = true;
+    document.getElementById('rows').replaceChildren();
+    const cells = SERVICES.map((s) => [s, row(s)]);
+    await Promise.all(
+      cells.map(async ([[, , urls], cell]) => {
+        const results = await Promise.all(urls.map(reach));
+        const best = results.find((x) => x.ok);
+        cell.innerHTML = best ? `<span class="ok">Reachable</span><small>${best.ms} ms</small>` : `<span class="bad">Blocked</span><small>${results[0].why}</small>`;
+      }),
+    );
+    e.target.disabled = false;
+  };
+</script>
+</body>
+</html>

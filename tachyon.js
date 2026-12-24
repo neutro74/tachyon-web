@@ -2509,13 +2509,29 @@
         return ctx.unwrap(orig.call(this));
       }
     });
+    const adoptScript = (src, module) => {
+      try {
+        const xhr = new W.XMLHttpRequest();
+        xhr.open("GET", src, false);
+        xhr.send();
+        if (xhr.status && xhr.status !== 200) return src;
+        const id = W.crypto?.randomUUID?.() || Math.random().toString(36).slice(2);
+        const url = ctx.wrap(`${ctx.origin()}/.tachyon-blob/${id}.${module ? "mjs" : "js"}`);
+        const body = String(xhr.responseText);
+        W.caches?.open("tachyon-blobs").then((c) => c.put(url, new Response(body, { headers: { "content-type": "text/javascript" } }))).catch(() => {
+        });
+        return url;
+      } catch {
+        return src;
+      }
+    };
     for (const name of ["Worker", "SharedWorker"]) {
       const Real = W[name];
       if (!Real) continue;
       const Fake = mask(function(url, opts) {
         if (!new.target) throw new TypeError(`Failed to construct '${name}': Please use the 'new' operator, this DOM object constructor cannot be called as a function.`);
         const s = String(url);
-        const u = s.startsWith("blob:") || s.startsWith("data:") ? s : ctx.wrap(s);
+        const u = s.startsWith("blob:") || s.startsWith("data:") ? adoptScript(s, opts?.type === "module") : ctx.wrap(s);
         return Reflect.construct(Real, [u, opts], new.target);
       }, Real);
       Fake.prototype = Real.prototype;
@@ -3121,6 +3137,7 @@
   async function handle(event, target, initiatorSite) {
     const req = event.request;
     if (!target) return new Response("Bad proxied URL", { status: 400 });
+    if (new URL(target).pathname.startsWith("/.tachyon-blob/")) return adoptedScript(req, new URL(target));
     try {
       await jar.loaded;
       const navigate = req.mode === "navigate";
@@ -3383,6 +3400,16 @@
     };
     const runtime = `<script src="${scriptPath}" data-tachyon="${attr(JSON.stringify(config))}"><\/script>`;
     return hasPlugins() ? runtime + await runInject(target.href) : runtime;
+  }
+  async function adoptedScript(req, target) {
+    let hit;
+    for (let i = 0; i < 40 && !(hit = await caches.match(req.url)); i++) await new Promise((r) => setTimeout(r, 50));
+    if (!hit) return new Response("", { status: 404 });
+    caches.keys().then((names) => names.filter((n) => n.endsWith("tachyon-blobs")).forEach((n) => caches.open(n).then((c) => c.delete(req.url)))).catch(() => {
+    });
+    const text = await hit.text();
+    const out = workerPrelude(target) + await rewriteJs(await loadRewriter(), text, target.href, target.pathname.endsWith(".mjs"));
+    return new Response(out, { headers: { "content-type": "text/javascript; charset=utf-8" } });
   }
   function workerPrelude(target) {
     const config = { u: target.href, p: prefix, r: relayUrl, k: relayKey, m: pageMode() };
