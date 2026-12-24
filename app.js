@@ -18,6 +18,26 @@ const SEARCH = {
 const ACCENTS = ['', '#7aa2ff', '#3ddc97', '#ffb21f', '#ff5d8f', '#b48cff'];
 const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const CONFIG = window.TACHYON_CONFIG || {};
+// The built-in ways to reach the relay and the app server, fastest first (OpenTunnel, then Funnel).
+const RELAYS = CONFIG.relays || (CONFIG.relay ? [CONFIG.relay] : []);
+const SERVERS = CONFIG.servers || (CONFIG.server ? [CONFIG.server] : []);
+/** The first route in the list that answers its health check, waiting a moment for the ones before it. */
+async function pickRoute(list, health) {
+  if (list.length < 2) return list[0] || '';
+  const probe = (u) =>
+    // no-cors: any answer counts (the relay's health check sends no CORS headers).
+    fetch(health(u), { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(3500) }).then(
+      () => true,
+      () => false,
+    );
+  const results = list.map(probe);
+  for (const [i, r] of results.entries()) if (await r) return list[i];
+  return list[0];
+}
+const [autoRelay, autoServer] = await Promise.all([
+  pickRoute(RELAYS, (u) => `${u.replace(/^ws/, 'http')}/health`),
+  pickRoute(SERVERS, (u) => `${u}/api/health`),
+]);
 const DEFAULTS = {
   theme: 'dark',
   background: 'stars',
@@ -30,15 +50,19 @@ const DEFAULTS = {
   showShortcuts: true,
   shortcuts: [],
   lock: '',
-  relay: CONFIG.relay || (local ? 'ws://127.0.0.1:8791/tachyon' : ''),
+  relay: autoRelay || (local ? 'ws://127.0.0.1:8791/tachyon' : ''),
   key: CONFIG.key ?? (local ? 'dev' : ''),
   transport: 'auto',
-  server: CONFIG.server || (local ? 'http://127.0.0.1:8793' : ''),
+  server: autoServer || (local ? 'http://127.0.0.1:8793' : ''),
 };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('tachyon:settings') || '{}') };
 if (settings.background === 'aurora') settings.background = 'ocean'; // Aurora was removed
-// A blank connection setting (saved before this build knew its servers) takes the built-in one.
+// A blank connection setting (saved before this build knew its servers) takes the built-in one, and
+// a built-in route is swapped for whichever built-in route answered fastest just now. Routes someone
+// typed in themselves are kept.
 for (const k of ['relay', 'key', 'server']) if (!settings[k] && DEFAULTS[k]) settings[k] = DEFAULTS[k];
+if (RELAYS.includes(settings.relay) || /homelab\.tail40e4e3\.ts\.net\/tachyon$/.test(settings.relay)) settings.relay = DEFAULTS.relay;
+if (SERVERS.includes(settings.server) || /homelab\.tail40e4e3\.ts\.net\/tachyon\/app$/.test(settings.server)) settings.server = DEFAULTS.server;
 settings.cloak = { ...CLOAK_DEFAULTS, ...(settings.cloak || {}) };
 
 const cloak = new Cloak({
