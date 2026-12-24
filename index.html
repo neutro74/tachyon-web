@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Tachyon</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-300 -124 424 331'%3E%3Cg transform='rotate(-25)' fill='%23f2f0ea'%3E%3Cpath d='M0-92A92 92 0 0 1 0 92V70A70 70 0 0 0 0-70Z'/%3E%3Cpath d='M6-92H0C-70-92-150-80-236-52C-160-62-80-70 0-70H6Z'/%3E%3Cpath d='M6 92H0C-70 92-150 80-236 52C-160 62-80 70 0 70H6Z'/%3E%3Ccircle r='56'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+  html, body { margin: 0; height: 100%; background: #0d0c12; }
+  body { display: grid; place-items: center; }
+  svg { width: 56px; color: #f2f0ea; animation: fly 1.4s cubic-bezier(0.2, 0.8, 0.2, 1) infinite; }
+  @keyframes fly { 0% { opacity: 0; transform: translateX(-24px); } 40% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateX(24px); } }
+</style>
+</head>
+<body>
+<svg viewBox="-300 -124 424 331" fill="currentColor" aria-label="Opening Tachyon"><g transform="rotate(-25)"><path d="M0-92A92 92 0 0 1 0 92V70A70 70 0 0 0 0-70Z"/><path d="M6-92H0C-70-92-150-80-236-52C-160-62-80-70 0-70H6Z"/><path d="M6 92H0C-70 92-150 80-236 52C-160 62-80 70 0 70H6Z"/><path d="M-96-12A12 12 0 0 1-96 12C-162.5 12-238.5 3.6-286 0C-238.5-3.6-162.5-12-96-12Z"/><circle r="56"/></g></svg>
+<script>
+  // The permanent link: asks the relay which build is newest and opens it. This page never changes,
+  // so its link never does. Without an answer it opens the last build it knew.
+  // Asked in order; the first answer wins. OpenTunnel first: it is public, so devices on the owner's
+  // tailnet (where the Funnel address is private and Chrome blocks it) can still ask.
+  var LATEST = 'https://relay.ad7epi4hvjnu.opentunnel.xyz/tachyon/latest,https://homelab.tail40e4e3.ts.net/tachyon/latest'.split(',');
+  var FALLBACK = 'https://cdn.staticdelivr.com/gh/neutro74/tachyon-web/v17/index.html';
+  var KEY = 'tachyon:latest-url';
+  var done = false;
+  function known() {
+    try { return localStorage.getItem(KEY) || FALLBACK; } catch (e) { return FALLBACK; }
+  }
+  function go(url) {
+    if (done) return;
+    done = true;
+    location.replace(url + location.search + location.hash);
+  }
+  setTimeout(function () { go(known()); }, 4000);
+  function ask(i) {
+    if (i >= LATEST.length) return go(known());
+    fetch(LATEST[i], { cache: 'no-store', referrerPolicy: 'no-referrer' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        var ok = j && typeof j.url === 'string' && new URL(j.url).origin === location.origin;
+        if (!ok) return ask(i + 1);
+        try { localStorage.setItem(KEY, j.url); } catch (e) {}
+        go(j.url);
+      })
+      .catch(function () { ask(i + 1); });
+  }
+  ask(0);
+</script>
+</body>
+</html>
