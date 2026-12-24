@@ -2549,6 +2549,25 @@
         return orig.call(this, ctx.wrap(String(url)), data);
       }
     );
+    const DP = W.Document?.prototype;
+    if (DP && "startViewTransition" in DP) {
+      Object.defineProperty(DP, "startViewTransition", {
+        configurable: true,
+        writable: true,
+        value: function startViewTransition(arg) {
+          const update = typeof arg === "function" ? arg : arg?.update;
+          const updateCallbackDone = Promise.resolve().then(() => typeof update === "function" ? update() : void 0).then(() => void 0);
+          const finished = updateCallbackDone.catch(() => void 0);
+          const ready2 = updateCallbackDone.then(() => {
+            throw new DOMException("Transition was skipped", "AbortError");
+          });
+          ready2.catch(() => {
+          });
+          return { updateCallbackDone, ready: ready2, finished, types: new Set(arg?.types || []), skipTransition() {
+          } };
+        }
+      });
+    }
     installDom(ctx);
     installMessaging(ctx);
     installWebSocket(ctx);

@@ -912,7 +912,9 @@ function renderSettings(animate = false) {
   const themeTo = (e, v) => {
     if (settings.theme === v) return;
     const swap = () => set('theme', v);
-    if (!document.startViewTransition || settings.motion === 'reduced') return swap();
+    // No view transition over an open site: it shares the compositor with the site's page, and
+    // Chrome crashes when a transition runs beside a playing video (see runtime/install.ts).
+    if (!document.startViewTransition || settings.motion === 'reduced' || document.querySelector('#views > iframe.on')) return swap();
     const r = Math.hypot(Math.max(e.clientX, innerWidth - e.clientX), Math.max(e.clientY, innerHeight - e.clientY));
     document.documentElement.style.setProperty('--vt', `circle(0 at ${e.clientX}px ${e.clientY}px)`);
     document.documentElement.style.setProperty('--vt-end', `circle(${r}px at ${e.clientX}px ${e.clientY}px)`);
