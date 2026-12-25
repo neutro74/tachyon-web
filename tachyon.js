@@ -309,7 +309,7 @@
         const ws = new NativeWebSocket(this.base("ws"));
         ws.binaryType = "arraybuffer";
         let session = null;
-        let ready2 = false;
+        let ready3 = false;
         let sendChain = Promise.resolve();
         let recvChain = Promise.resolve();
         const carrier = {
@@ -324,7 +324,7 @@
         };
         const fail = (e) => {
           clearTimeout(timer);
-          if (!ready2) reject(e);
+          if (!ready3) reject(e);
         };
         const timer = setTimeout(() => {
           ws.close();
@@ -340,7 +340,7 @@
         };
         ws.onerror = () => fail(new RelayError("connect", "relay WebSocket failed"));
         ws.onclose = (e) => {
-          if (!ready2) fail(e.code === 4001 ? new RelayError("auth", "the relay does not accept this access key") : new RelayError("connect", "relay WebSocket closed"));
+          if (!ready3) fail(e.code === 4001 ? new RelayError("auth", "the relay does not accept this access key") : new RelayError("connect", "relay WebSocket closed"));
           else this.lost(carrier);
         };
         ws.onmessage = (e) => {
@@ -348,7 +348,7 @@
           if (!session) {
             handshake.then((h) => h.finish(data)).then((s2) => {
               session = s2;
-              ready2 = true;
+              ready3 = true;
               clearTimeout(timer);
               resolve(carrier);
             }).catch((err) => {
@@ -1118,6 +1118,104 @@
     });
   }
   var version = "0.1.0";
+  var HEAD = 12;
+  var HELPER_SRC = `'use strict';
+const HEAD = 12;
+self.onmessage = async (e) => {
+  if (e.data && e.data.ready) { Atomics.store(new Int32Array(e.data.ready), 0, 1); return; }
+  const { sab, req } = e.data;
+  let meta, bytes = new Uint8Array(0);
+  try {
+    let body = req.body;
+    if (Array.isArray(body) && body[0] === '__formdata') {
+      const fd = new FormData();
+      for (const [k, v, name] of body[1]) name !== undefined ? fd.append(k, v, name) : fd.append(k, v);
+      body = fd;
+    }
+    const r = await fetch(req.url, { method: req.method, headers: req.headers, body: req.method === 'GET' || req.method === 'HEAD' ? undefined : body, credentials: req.credentials, referrer: req.referrer });
+    bytes = new Uint8Array(await r.arrayBuffer());
+    meta = { status: r.status, statusText: r.statusText, url: r.url, headers: [...r.headers] };
+  } catch (err) {
+    meta = { error: String((err && err.message) || err) };
+  }
+  const m = new TextEncoder().encode(JSON.stringify(meta));
+  const need = HEAD + m.length + bytes.length;
+  if (sab.byteLength < need) sab.grow(need);
+  const dv = new DataView(sab);
+  dv.setUint32(4, m.length);
+  dv.setUint32(8, bytes.length);
+  new Uint8Array(sab, HEAD, m.length).set(m);
+  new Uint8Array(sab, HEAD + m.length, bytes.length).set(bytes);
+  const state = new Int32Array(sab, 0, 1);
+  Atomics.store(state, 0, 1);
+  Atomics.notify(state, 0);
+};`;
+  function startSyncHelper() {
+    (0, eval)(HELPER_SRC);
+  }
+  var helper = null;
+  var ready = null;
+  function warmSyncHelper(W, NativeWorker, script) {
+    if (helper || !script || !W.crossOriginIsolated || typeof W.SharedArrayBuffer !== "function") return;
+    try {
+      const u = new URL(script);
+      u.search = "tachyon-sync";
+      helper = new NativeWorker(u.href);
+      const flag = new W.SharedArrayBuffer(4);
+      ready = new Int32Array(flag);
+      helper.postMessage({ ready: flag });
+    } catch {
+      helper = null;
+      ready = null;
+    }
+  }
+  function syncFetch(W, NativeWorker, script, req) {
+    warmSyncHelper(W, NativeWorker, script);
+    if (!helper || !ready) return null;
+    const w0 = W.performance.now();
+    while (Atomics.load(ready, 0) === 0) {
+      if (W.performance.now() - w0 > 1500) return { status: 0, statusText: "", url: req.url, headers: [], body: new Uint8Array(0), error: "the sync XHR helper was still starting" };
+    }
+    const sab = new W.SharedArrayBuffer(64 * 1024, { maxByteLength: 1024 * 1024 * 1024 });
+    helper.postMessage({ sab, req });
+    const state = new Int32Array(sab, 0, 1);
+    const limit = req.timeout > 0 ? req.timeout + 2e3 : 12e4;
+    const t0 = W.performance.now();
+    while (Atomics.load(state, 0) === 0) {
+      if (W.performance.now() - t0 > limit) return { status: 0, statusText: "", url: req.url, headers: [], body: new Uint8Array(0), error: "timeout" };
+    }
+    const dv = new DataView(sab);
+    const ml = dv.getUint32(4);
+    const bl = dv.getUint32(8);
+    const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(sab, HEAD, ml).slice()));
+    const body = new Uint8Array(sab, HEAD + ml, bl).slice();
+    return { status: meta.status ?? 0, statusText: meta.statusText ?? "", url: meta.url ?? req.url, headers: meta.headers ?? [], body, error: meta.error };
+  }
+  function cloneableBody(W, body) {
+    if (body == null) return void 0;
+    if (body instanceof W.FormData) return ["__formdata", [...body].map(([k, v]) => v instanceof W.File ? [k, v, v.name] : [k, v])];
+    if (body instanceof W.URLSearchParams) return body.toString();
+    if (body instanceof W.Document) return new W.XMLSerializer().serializeToString(body);
+    if (ArrayBuffer.isView(body)) return body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength);
+    return body;
+  }
+  function decodeText(bytes, contentType, override) {
+    const type = override || contentType || "";
+    const charset = /charset\s*=\s*"?([^";\s]+)/i.exec(type)?.[1]?.toLowerCase();
+    if (charset === "x-user-defined") {
+      let s = "";
+      for (let i = 0; i < bytes.length; i += 32768) {
+        const part = bytes.subarray(i, i + 32768);
+        s += String.fromCharCode(...Array.from(part, (b) => b < 128 ? b : 63232 + b));
+      }
+      return s;
+    }
+    try {
+      return new TextDecoder(charset || "utf-8").decode(bytes);
+    } catch {
+      return new TextDecoder("utf-8").decode(bytes);
+    }
+  }
   var cookieKey = (c) => `${c.domain};${c.path};${c.name}`;
   function parseSetCookie(header2, url, fromScript = false) {
     const parts = header2.split(";");
@@ -1452,7 +1550,7 @@
   }
   function getStringFromWasm0(ptr, len) {
     ptr = ptr >>> 0;
-    return decodeText(getUint8ArrayMemory0().subarray(ptr, ptr + len));
+    return decodeText2(getUint8ArrayMemory0().subarray(ptr, ptr + len));
   }
   var cachedUint8ArrayMemory0 = null;
   function getUint8ArrayMemory0() {
@@ -1495,7 +1593,7 @@
   cachedTextDecoder.decode();
   var MAX_SAFARI_DECODE_BYTES = 2146435072;
   var numBytesDecoded = 0;
-  function decodeText(bytes) {
+  function decodeText2(bytes) {
     numBytesDecoded += bytes.length;
     if (numBytesDecoded >= MAX_SAFARI_DECODE_BYTES) {
       cachedTextDecoder = new TextDecoder("utf-8", { ignoreBOM: true });
@@ -1609,7 +1707,7 @@
     const { instance, module } = await __wbg_load(await module_or_path, imports);
     return __wbg_finalize_init(instance, module);
   }
-  var ready = null;
+  var ready2 = null;
   function decodeBase64(b64) {
     const bin = atob(b64);
     const out = new Uint8Array(bin.length);
@@ -1617,11 +1715,11 @@
     return out;
   }
   function initRewriter(bytes, prefix2) {
-    if (ready) return ready;
+    if (ready2) return ready2;
     initSync({ module: new WebAssembly.Module(bytes) });
     configure(prefix2);
-    ready = rewriter_exports;
-    return ready;
+    ready2 = rewriter_exports;
+    return ready2;
   }
   var rw = null;
   function rewriter(prefix2, _W) {
@@ -1629,102 +1727,6 @@
   }
   var HTML_NEEDS = /<(script|base|meta|i?frame|form|a\s|area|link|object|embed|button|input)|\son[a-z]+\s*=|javascript:|srcdoc|formaction/i;
   var JS_NEEDS = /location|top|eval|import/;
-  var HEAD = 12;
-  function startSyncHelper() {
-    self.onmessage = async (e) => {
-      const { sab, req } = e.data;
-      let meta;
-      let bytes = new Uint8Array(0);
-      try {
-        let body = req.body;
-        if (Array.isArray(body) && body[0] === "__formdata") {
-          const fd = new FormData();
-          for (const [k, v, name] of body[1]) name !== void 0 ? fd.append(k, v, name) : fd.append(k, v);
-          body = fd;
-        }
-        const ctl = new AbortController();
-        const timer = req.timeout > 0 ? setTimeout(() => ctl.abort(), req.timeout) : 0;
-        const r = await fetch(req.url, {
-          method: req.method,
-          headers: req.headers,
-          body: req.method === "GET" || req.method === "HEAD" ? void 0 : body,
-          credentials: req.credentials,
-          referrer: req.referrer,
-          signal: ctl.signal
-        });
-        bytes = new Uint8Array(await r.arrayBuffer());
-        clearTimeout(timer);
-        meta = { status: r.status, statusText: r.statusText, url: r.url, headers: [...r.headers] };
-      } catch (err) {
-        meta = { error: err?.name === "AbortError" ? "timeout" : String(err?.message || err) };
-      }
-      const m = new TextEncoder().encode(JSON.stringify(meta));
-      const need = HEAD + m.length + bytes.length;
-      if (sab.byteLength < need) sab.grow(need);
-      const dv = new DataView(sab);
-      dv.setUint32(4, m.length);
-      dv.setUint32(8, bytes.length);
-      new Uint8Array(sab, HEAD, m.length).set(m);
-      new Uint8Array(sab, HEAD + m.length, bytes.length).set(bytes);
-      const state = new Int32Array(sab, 0, 1);
-      Atomics.store(state, 0, 1);
-      Atomics.notify(state, 0);
-    };
-  }
-  var helper = null;
-  function warmSyncHelper(W, NativeWorker, script) {
-    if (helper || !script || !W.crossOriginIsolated || typeof W.SharedArrayBuffer !== "function") return;
-    try {
-      const u = new URL(script);
-      u.search = "tachyon-sync";
-      helper = new NativeWorker(u.href);
-    } catch {
-      helper = null;
-    }
-  }
-  function syncFetch(W, NativeWorker, script, req) {
-    warmSyncHelper(W, NativeWorker, script);
-    if (!helper) return null;
-    const sab = new W.SharedArrayBuffer(64 * 1024, { maxByteLength: 1024 * 1024 * 1024 });
-    helper.postMessage({ sab, req });
-    const state = new Int32Array(sab, 0, 1);
-    const limit = req.timeout > 0 ? req.timeout + 2e3 : 12e4;
-    const t0 = W.performance.now();
-    while (Atomics.load(state, 0) === 0) {
-      if (W.performance.now() - t0 > limit) return { status: 0, statusText: "", url: req.url, headers: [], body: new Uint8Array(0), error: "timeout" };
-    }
-    const dv = new DataView(sab);
-    const ml = dv.getUint32(4);
-    const bl = dv.getUint32(8);
-    const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(sab, HEAD, ml).slice()));
-    const body = new Uint8Array(sab, HEAD + ml, bl).slice();
-    return { status: meta.status ?? 0, statusText: meta.statusText ?? "", url: meta.url ?? req.url, headers: meta.headers ?? [], body, error: meta.error };
-  }
-  function cloneableBody(W, body) {
-    if (body == null) return void 0;
-    if (body instanceof W.FormData) return ["__formdata", [...body].map(([k, v]) => v instanceof W.File ? [k, v, v.name] : [k, v])];
-    if (body instanceof W.URLSearchParams) return body.toString();
-    if (body instanceof W.Document) return new W.XMLSerializer().serializeToString(body);
-    if (ArrayBuffer.isView(body)) return body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength);
-    return body;
-  }
-  function decodeText2(bytes, contentType, override) {
-    const type = override || contentType || "";
-    const charset = /charset\s*=\s*"?([^";\s]+)/i.exec(type)?.[1]?.toLowerCase();
-    if (charset === "x-user-defined") {
-      let s = "";
-      for (let i = 0; i < bytes.length; i += 32768) {
-        const part = bytes.subarray(i, i + 32768);
-        s += String.fromCharCode(...Array.from(part, (b) => b < 128 ? b : 63232 + b));
-      }
-      return s;
-    }
-    try {
-      return new TextDecoder(charset || "utf-8").decode(bytes);
-    } catch {
-      return new TextDecoder("utf-8").decode(bytes);
-    }
-  }
   var URL_PROPS = [
     ["HTMLAnchorElement", "href", "href"],
     ["HTMLAreaElement", "href", "href"],
@@ -1943,7 +1945,7 @@
         if (r.error) return fail(r.error);
         const hs = r.headers.filter(([k]) => k !== "set-cookie");
         const ctype = hs.find(([k]) => k === "content-type")?.[1] || "";
-        const text = decodeText2(r.body, ctype, st.mime);
+        const text = decodeText(r.body, ctype, st.mime);
         const type = this.responseType || "";
         let xml;
         const parseXml = () => {
@@ -2454,6 +2456,7 @@
     const { codec: codec2 } = ctx;
     ctx.NativeWorker = W.Worker;
     ctx.script = cfg.s || "";
+    warmSyncHelper(W, W.Worker, cfg.s || "");
     const installed = {
       ctx,
       rewriter: () => rewriter(cfg.p, W),
@@ -2799,12 +2802,12 @@
           const update = typeof arg === "function" ? arg : arg?.update;
           const updateCallbackDone = Promise.resolve().then(() => typeof update === "function" ? update() : void 0).then(() => void 0);
           const finished = updateCallbackDone.catch(() => void 0);
-          const ready2 = updateCallbackDone.then(() => {
+          const ready3 = updateCallbackDone.then(() => {
             throw new DOMException("Transition was skipped", "AbortError");
           });
-          ready2.catch(() => {
+          ready3.catch(() => {
           });
-          return { updateCallbackDone, ready: ready2, finished, types: new Set(arg?.types || []), skipTransition() {
+          return { updateCallbackDone, ready: ready3, finished, types: new Set(arg?.types || []), skipTransition() {
           } };
         }
       });
@@ -3402,6 +3405,10 @@
     self.addEventListener("fetch", (event) => {
       const url = new URL(event.request.url);
       if (url.origin === scope.origin && url.pathname.startsWith(prefix) && !url.pathname.startsWith(codec.root)) {
+        if (url.search === "?tachyon-sync") {
+          event.respondWith(isolate(new Response(HELPER_SRC, { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" } })));
+          return;
+        }
         if (isolates(event.request)) event.respondWith(fetch(event.request).then(isolate));
         return;
       }
