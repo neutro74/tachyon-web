@@ -1629,6 +1629,102 @@
   }
   var HTML_NEEDS = /<(script|base|meta|i?frame|form|a\s|area|link|object|embed|button|input)|\son[a-z]+\s*=|javascript:|srcdoc|formaction/i;
   var JS_NEEDS = /location|top|eval|import/;
+  var HEAD = 12;
+  function startSyncHelper() {
+    self.onmessage = async (e) => {
+      const { sab, req } = e.data;
+      let meta;
+      let bytes = new Uint8Array(0);
+      try {
+        let body = req.body;
+        if (Array.isArray(body) && body[0] === "__formdata") {
+          const fd = new FormData();
+          for (const [k, v, name] of body[1]) name !== void 0 ? fd.append(k, v, name) : fd.append(k, v);
+          body = fd;
+        }
+        const ctl = new AbortController();
+        const timer = req.timeout > 0 ? setTimeout(() => ctl.abort(), req.timeout) : 0;
+        const r = await fetch(req.url, {
+          method: req.method,
+          headers: req.headers,
+          body: req.method === "GET" || req.method === "HEAD" ? void 0 : body,
+          credentials: req.credentials,
+          referrer: req.referrer,
+          signal: ctl.signal
+        });
+        bytes = new Uint8Array(await r.arrayBuffer());
+        clearTimeout(timer);
+        meta = { status: r.status, statusText: r.statusText, url: r.url, headers: [...r.headers] };
+      } catch (err) {
+        meta = { error: err?.name === "AbortError" ? "timeout" : String(err?.message || err) };
+      }
+      const m = new TextEncoder().encode(JSON.stringify(meta));
+      const need = HEAD + m.length + bytes.length;
+      if (sab.byteLength < need) sab.grow(need);
+      const dv = new DataView(sab);
+      dv.setUint32(4, m.length);
+      dv.setUint32(8, bytes.length);
+      new Uint8Array(sab, HEAD, m.length).set(m);
+      new Uint8Array(sab, HEAD + m.length, bytes.length).set(bytes);
+      const state = new Int32Array(sab, 0, 1);
+      Atomics.store(state, 0, 1);
+      Atomics.notify(state, 0);
+    };
+  }
+  var helper = null;
+  function warmSyncHelper(W, NativeWorker, script) {
+    if (helper || !script || !W.crossOriginIsolated || typeof W.SharedArrayBuffer !== "function") return;
+    try {
+      const u = new URL(script);
+      u.search = "tachyon-sync";
+      helper = new NativeWorker(u.href);
+    } catch {
+      helper = null;
+    }
+  }
+  function syncFetch(W, NativeWorker, script, req) {
+    warmSyncHelper(W, NativeWorker, script);
+    if (!helper) return null;
+    const sab = new W.SharedArrayBuffer(64 * 1024, { maxByteLength: 1024 * 1024 * 1024 });
+    helper.postMessage({ sab, req });
+    const state = new Int32Array(sab, 0, 1);
+    const limit = req.timeout > 0 ? req.timeout + 2e3 : 12e4;
+    const t0 = W.performance.now();
+    while (Atomics.load(state, 0) === 0) {
+      if (W.performance.now() - t0 > limit) return { status: 0, statusText: "", url: req.url, headers: [], body: new Uint8Array(0), error: "timeout" };
+    }
+    const dv = new DataView(sab);
+    const ml = dv.getUint32(4);
+    const bl = dv.getUint32(8);
+    const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(sab, HEAD, ml).slice()));
+    const body = new Uint8Array(sab, HEAD + ml, bl).slice();
+    return { status: meta.status ?? 0, statusText: meta.statusText ?? "", url: meta.url ?? req.url, headers: meta.headers ?? [], body, error: meta.error };
+  }
+  function cloneableBody(W, body) {
+    if (body == null) return void 0;
+    if (body instanceof W.FormData) return ["__formdata", [...body].map(([k, v]) => v instanceof W.File ? [k, v, v.name] : [k, v])];
+    if (body instanceof W.URLSearchParams) return body.toString();
+    if (body instanceof W.Document) return new W.XMLSerializer().serializeToString(body);
+    if (ArrayBuffer.isView(body)) return body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength);
+    return body;
+  }
+  function decodeText2(bytes, contentType, override) {
+    const type = override || contentType || "";
+    const charset = /charset\s*=\s*"?([^";\s]+)/i.exec(type)?.[1]?.toLowerCase();
+    if (charset === "x-user-defined") {
+      let s = "";
+      for (let i = 0; i < bytes.length; i += 32768) {
+        const part = bytes.subarray(i, i + 32768);
+        s += String.fromCharCode(...Array.from(part, (b) => b < 128 ? b : 63232 + b));
+      }
+      return s;
+    }
+    try {
+      return new TextDecoder(charset || "utf-8").decode(bytes);
+    } catch {
+      return new TextDecoder("utf-8").decode(bytes);
+    }
+  }
   var URL_PROPS = [
     ["HTMLAnchorElement", "href", "href"],
     ["HTMLAreaElement", "href", "href"],
@@ -1788,28 +1884,112 @@
       Object.defineProperty(Real.prototype, "constructor", { value: Fake, writable: true, configurable: true });
       Object.defineProperty(W, name, { value: Fake, writable: true, configurable: true });
     }
-    const syncBlocked = new WeakSet();
-    const syncUrl = new WeakMap();
+    const xhrs = new WeakMap();
+    const X = W.XMLHttpRequest?.prototype;
     method(
-      W.XMLHttpRequest?.prototype,
+      X,
       "open",
       (orig) => function(method2, url, ...rest) {
         const wrapped = reqUrl(url);
-        if (rest.length && rest[0] === false && "document" in W && /^https?:/i.test(new W.URL(String(wrapped), W.document.baseURI).href)) syncBlocked.add(this);
-        else syncBlocked.delete(this);
-        syncUrl.set(this, String(wrapped));
+        const prev = xhrs.get(this);
+        for (const k of prev?.own ?? []) delete this[k];
+        const sync = rest.length > 0 && rest[0] === false && "document" in W && /^https?:/i.test(new W.URL(String(wrapped), W.document.baseURI).href);
+        xhrs.set(this, { method: String(method2).toUpperCase(), url: String(wrapped), sync, headers: [], mime: null, own: [] });
+        if (sync) warmSyncHelper(W, ctx.NativeWorker, ctx.script);
         return orig.call(this, method2, wrapped, ...rest);
       }
     );
     method(
-      W.XMLHttpRequest?.prototype,
+      X,
+      "setRequestHeader",
+      (orig) => function(name, value) {
+        xhrs.get(this)?.headers.push([String(name), String(value)]);
+        return orig.call(this, name, value);
+      }
+    );
+    method(
+      X,
+      "overrideMimeType",
+      (orig) => function(mime) {
+        const st = xhrs.get(this);
+        if (st) st.mime = String(mime);
+        return orig.call(this, mime);
+      }
+    );
+    method(
+      X,
       "send",
       (orig) => function(body) {
-        if (syncBlocked.has(this)) {
-          console.warn("[tachyon] synchronous XMLHttpRequest is not supported through the proxy; use async requests");
-          throw new W.DOMException("Failed to execute 'send' on 'XMLHttpRequest': Failed to load '" + ctx.unwrap(syncUrl.get(this) || "") + "'.", "NetworkError");
-        }
-        return orig.call(this, body);
+        const st = xhrs.get(this);
+        if (!st?.sync) return orig.call(this, body);
+        const fail = (why) => {
+          console.warn("[tachyon] synchronous XMLHttpRequest failed:", why);
+          throw new W.DOMException(`Failed to execute 'send' on 'XMLHttpRequest': Failed to load '${ctx.unwrap(st.url)}'.`, "NetworkError");
+        };
+        const headers = st.headers.slice();
+        const has = (n2) => headers.some(([k]) => k.toLowerCase() === n2);
+        if (typeof body === "string" && !has("content-type")) headers.push(["content-type", "text/plain;charset=UTF-8"]);
+        if (body instanceof W.URLSearchParams && !has("content-type")) headers.push(["content-type", "application/x-www-form-urlencoded;charset=UTF-8"]);
+        const r = syncFetch(W, ctx.NativeWorker, ctx.script, {
+          method: st.method,
+          url: new W.URL(st.url, W.location.href).href,
+          headers,
+          body: cloneableBody(W, body),
+          credentials: this.withCredentials ? "include" : "same-origin",
+          referrer: W.location.href,
+          timeout: 0
+        });
+        if (!r) return fail("this page is not cross-origin isolated yet (reload once)");
+        if (r.error) return fail(r.error);
+        const hs = r.headers.filter(([k]) => k !== "set-cookie");
+        const ctype = hs.find(([k]) => k === "content-type")?.[1] || "";
+        const text = decodeText2(r.body, ctype, st.mime);
+        const type = this.responseType || "";
+        let xml;
+        const parseXml = () => {
+          if (xml !== void 0) return xml;
+          const t = (st.mime || ctype).split(";")[0].trim().toLowerCase();
+          xml = /(^|\+|\/)xml$|^text\/html$/.test(t) ? new W.DOMParser().parseFromString(text, t === "text/html" ? "text/html" : "application/xml") : null;
+          return xml;
+        };
+        const response = () => {
+          if (type === "" || type === "text") return text;
+          if (type === "json") {
+            try {
+              return JSON.parse(text);
+            } catch {
+              return null;
+            }
+          }
+          if (type === "arraybuffer") return r.body.buffer;
+          if (type === "blob") return new W.Blob([r.body], { type: ctype });
+          if (type === "document") return parseXml();
+          return text;
+        };
+        const props = {
+          readyState: () => 4,
+          status: () => r.status,
+          statusText: () => r.statusText,
+          responseURL: () => ctx.unwrap(r.url),
+          responseText: () => text,
+          response,
+          responseXML: parseXml
+        };
+        for (const [k, get] of Object.entries(props)) Object.defineProperty(this, k, { get, configurable: true });
+        Object.defineProperty(this, "getResponseHeader", {
+          configurable: true,
+          value: (name) => {
+            const n2 = String(name).toLowerCase();
+            const v = hs.filter(([k]) => k === n2).map(([, v2]) => v2);
+            return v.length ? v.join(", ") : null;
+          }
+        });
+        Object.defineProperty(this, "getAllResponseHeaders", { configurable: true, value: () => hs.map(([k, v]) => `${k}: ${v}\r
+`).join("") });
+        st.own = [...Object.keys(props), "getResponseHeader", "getAllResponseHeaders"];
+        const n = r.body.length;
+        this.dispatchEvent(new W.Event("readystatechange"));
+        for (const t of ["load", "loadend"]) this.dispatchEvent(new W.ProgressEvent(t, { lengthComputable: true, loaded: n, total: n }));
       }
     );
     const E = W.Element.prototype;
@@ -2272,6 +2452,8 @@
     }
     const ctx = makeCtx(W, cfg);
     const { codec: codec2 } = ctx;
+    ctx.NativeWorker = W.Worker;
+    ctx.script = cfg.s || "";
     const installed = {
       ctx,
       rewriter: () => rewriter(cfg.p, W),
@@ -2767,6 +2949,7 @@
       } catch {
       }
     }
+    cfg.s = script.src;
     install(window, cfg);
     script.remove();
   }
@@ -3218,11 +3401,15 @@
     });
     self.addEventListener("fetch", (event) => {
       const url = new URL(event.request.url);
-      if (url.origin === scope.origin && url.pathname.startsWith(prefix) && !url.pathname.startsWith(codec.root)) return;
+      if (url.origin === scope.origin && url.pathname.startsWith(prefix) && !url.pathname.startsWith(codec.root)) {
+        if (isolates(event.request)) event.respondWith(fetch(event.request).then(isolate));
+        return;
+      }
       if (url.protocol !== "http:" && url.protocol !== "https:") return;
       if (relayHttp.length > 8 && event.request.url.startsWith(relayHttp)) return;
       if (url.origin === scope.origin && url.pathname.startsWith(codec.root)) {
-        event.respondWith(handle(event, codec.decode(url.href)));
+        const r = handle(event, codec.decode(url.href));
+        event.respondWith(isolates(event.request) ? r.then(isolate) : r);
         return;
       }
       event.respondWith(
@@ -3230,10 +3417,23 @@
           if (!site) return fetch(event.request);
           const target = url.origin === scope.origin ? new URL(url.pathname + url.search + url.hash, site) : new URL(url.href);
           if (target.protocol === "http:" && site.startsWith("https:") && event.request.mode !== "navigate") target.protocol = "https:";
-          return handle(event, target.href, site);
+          const r = handle(event, target.href, site);
+          return isolates(event.request) ? r.then(isolate) : r;
         })
       );
     });
+  }
+  function isolates(req) {
+    return req.mode === "navigate" || req.destination === "worker" || req.destination === "sharedworker" || req.destination === "iframe" || req.destination === "frame" || req.destination === "document";
+  }
+  function isolate(res) {
+    if (res.type === "opaque" || res.type === "opaqueredirect" || res.type === "error" || res.status < 200) return res;
+    const headers = new Headers(res.headers);
+    headers.set("cross-origin-embedder-policy", "credentialless");
+    headers.set("cross-origin-opener-policy", "same-origin");
+    headers.delete("cross-origin-embedder-policy-report-only");
+    headers.delete("cross-origin-opener-policy-report-only");
+    return new Response(res.status === 204 || res.status === 304 ? null : res.body, { status: res.status, statusText: res.statusText, headers });
   }
   async function clientSite(event) {
     const ref = event.request.referrer;
@@ -3242,6 +3442,7 @@
       if (c) {
         const d = codec.decode(c.url);
         if (d) return d;
+        if (c.url.includes("?tachyon-sync")) return ref ? codec.decode(ref) : null;
         if (!c.url.startsWith("about:") && !c.url.startsWith("blob:")) return null;
       }
     }
@@ -3376,6 +3577,10 @@
         case "nel":
         case "clear-site-data":
         case "origin-agent-cluster":
+        case "cross-origin-opener-policy":
+        case "cross-origin-opener-policy-report-only":
+        case "cross-origin-embedder-policy":
+        case "cross-origin-embedder-policy-report-only":
         case "service-worker-allowed":
         case "cross-origin-resource-policy":
         case "access-control-allow-origin":
@@ -3418,7 +3623,7 @@
     const kind = rewriteKind(navigate, dest, mime);
     if (kind && stream) {
       const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
-      const text = decodeText2(bytes, ctype, kind === "html");
+      const text = decodeText3(bytes, ctype, kind === "html");
       const rw2 = await loadRewriter();
       let out;
       switch (kind) {
@@ -3459,7 +3664,7 @@
   function isJs(mime) {
     return /^(text|application)\/(x-)?(javascript|ecmascript|jscript|livescript)$/.test(mime) || mime === "text/jsx" || mime === "application/json";
   }
-  function decodeText2(bytes, ctype, html) {
+  function decodeText3(bytes, ctype, html) {
     let charset = /charset\s*=\s*"?([\w-]+)/i.exec(ctype)?.[1];
     if (bytes[0] === 239 && bytes[1] === 187 && bytes[2] === 191) charset = "utf-8";
     if (!charset && html) {
@@ -3564,7 +3769,9 @@
         return "Something went wrong loading this page.";
     }
   }
-  if (typeof ServiceWorkerGlobalScope !== "undefined" && self instanceof ServiceWorkerGlobalScope) {
+  if (typeof DedicatedWorkerGlobalScope !== "undefined" && self instanceof DedicatedWorkerGlobalScope && location.search === "?tachyon-sync") {
+    startSyncHelper();
+  } else if (typeof ServiceWorkerGlobalScope !== "undefined" && self instanceof ServiceWorkerGlobalScope) {
     startServiceWorker();
   } else if (typeof document !== "undefined") {
     const script = document.currentScript;

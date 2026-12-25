@@ -196,6 +196,15 @@ async function connect() {
   }
   try {
     proxy = await Tachyon.start({ relay: settings.relay, key: await relayKey(), transport: settings.transport, search: SEARCH[settings.search][1] });
+    // The service worker serves Tachyon cross-origin isolated (proxied pages need SharedArrayBuffer
+    // for synchronous XHR). A version's first visit loads before the worker is in charge: reload once.
+    if (!self.crossOriginIsolated && navigator.serviceWorker?.controller) {
+      if (!sessionStorage.getItem('tachyon:isolate')) {
+        sessionStorage.setItem('tachyon:isolate', '1');
+        location.reload();
+        return;
+      }
+    } else sessionStorage.removeItem('tachyon:isolate');
     proxy.on('newtab', ({ url }) => newTab(url));
     proxy.on('transport', (m) => status(m));
     refreshStatus();
@@ -1317,7 +1326,7 @@ function reconnectSoon() {
   reconnectTimer = setTimeout(async () => {
     if (!settings.relay) return;
     persist();
-    await Tachyon.start({ relay: settings.relay, key: settings.key, transport: settings.transport, search: SEARCH[settings.search][1] });
+    await Tachyon.start({ relay: settings.relay, key: await relayKey(), transport: settings.transport, search: SEARCH[settings.search][1] });
     location.reload();
   }, 600);
 }
